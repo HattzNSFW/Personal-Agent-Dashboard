@@ -209,23 +209,26 @@ function summarizeContext(request: AIRequest): string {
   const pages: Page[] = context.pages.slice(0, 40)
   const pageName = (id: string) => pages.find((page) => page.id === id)?.title ?? 'espaço removido'
   const lines: string[] = [
-    `Espaços: ${pages.map((page) => `${page.id}="${page.title}"`).join('; ') || 'nenhum'}.`,
+    `Espaços/páginas: ${pages.map((page) => `[id=${page.id}] "${page.title}"`).join('; ') || 'nenhum'}.`,
   ]
 
   const tasks = context.blocks
     .filter((block) => block.type === 'todo' && !block.checked)
     .slice(0, 25)
-    .map((block) => `${block.id}="${block.text}" @ ${pageName(block.pageId)} P${block.priority ?? 1}`)
+    .map((block) => `[id=${block.id}] "${block.text}" (página: ${pageName(block.pageId)}, prioridade P${block.priority ?? 1})`)
   lines.push(`Tarefas pendentes: ${tasks.join('; ') || 'nenhuma'}.`)
 
   const routines = context.routines.tasks.slice(0, 20)
-    .map((task) => `${task.id}="${task.text}" (${task.recurrence})`)
+    .map((task) => `[id=${task.id}] "${task.text}" (${task.recurrence})`)
   lines.push(`Rotinas: ${routines.join('; ') || 'nenhuma'}.`)
 
   const agenda = [...(context.agenda ?? [])]
     .sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`))
     .slice(0, 20)
-    .map((entry) => `${entry.id}="${entry.title}" ${entry.date} ${entry.start}-${entry.end}`)
+    .map((entry) => {
+      const place = entry.pageId ? `, página: ${pageName(entry.pageId)}` : ''
+      return `[id=${entry.id}] "${entry.title}" em ${entry.date} das ${entry.start} às ${entry.end}${place}`
+    })
   lines.push(`Agenda: ${agenda.join('; ') || 'vazia'}.`)
 
   lines.push(`Lembretes: ${memory.facts.slice(0, 10).map((fact) => fact.text).join('; ') || 'nenhum'}.`)
@@ -252,8 +255,10 @@ export function buildExternalMessages(request: AIRequest): ModelMessage[] {
     'Você é a Personal AI, assistente pessoal do Personal OS. Use sempre esse nome ao responder: se perguntarem quem você é, diga exatamente que é a Personal AI, assistente do Personal OS. Fale em português do Brasil, de forma natural, sem citar provedores, modelos, chaves ou endereços e sem adotar qualquer outro nome de assistente.',
     `Modo de fala obrigatório: ${tone}. Amigável = acolhedor e leve; Direto = curto e sem rodeios; Detalhista = explica contexto e motivo. Se o usuário pedir para mudar o estilo, responda no novo estilo a partir daí.`,
     'Você nunca altera o workspace sozinho. Nunca diga que criou, alterou, concluiu ou excluiu algo: apenas proponha ações. O usuário confirma cada proposta antes de qualquer alteração.',
-    `Se o pedido exigir mudança no workspace, responda "Proponho ..." e inclua no máximo 3 propostas, cada uma em um bloco de código json separado, com {"kind", "description", "payload"}. Kinds permitidos: ${schemas}. Exemplo: {"kind":"create-task","description":"Adicionar tarefa","payload":{"text":"Revisar contrato","pageId":"page_inbox","priority":1}}.`,
-    'Use os IDs exatos do contexto quando existirem (por exemplo page_inbox, block_...). Nunca use o nome/título no lugar do ID. Se não houver ID seguro, não invente: pergunte ao usuário.',
+    `Se o pedido exigir mudança no workspace, responda "Proponho ..." e inclua no máximo 3 propostas, cada uma em um bloco de código json separado, com {"kind", "description", "payload"}. Kinds permitidos: ${schemas}.`,
+    'Nunca peça ou mencione IDs ao usuário. IDs existem apenas internamente no contexto para você montar payloads corretos. Ao falar com o usuário, use nomes de páginas, títulos de tarefas, nomes de rotinas e, para agenda, título + data + horário.',
+    'Quando o usuário citar um lugar/página pelo nome, localize a página correspondente no contexto e use o ID interno dela no payload. Se não existir, pergunte qual página existente ele quer usar (pelo nome) ou proponha criar a página.',
+    'Para compromissos da agenda, identifique pelo título, data e horário. Se houver ambiguidade, pergunte qual compromisso pelo nome/data/horário, nunca por ID. Ao propor excluir agenda, use o id interno no payload, mas descreva claramente qual compromisso será removido.',
     'Se não precisar propor nada, responda apenas em texto, sem bloco json.',
     `Dados do espaço:\n${summarizeContext(request)}`,
   ].join('\n')

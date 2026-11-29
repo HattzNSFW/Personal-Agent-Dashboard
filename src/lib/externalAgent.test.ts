@@ -58,7 +58,7 @@ describe('buildExternalMessages', () => {
   const page = makePage({ id: 'page_work', title: 'Trabalho' })
   const task = makeBlock(page.id, 'todo', { id: 'block_1', text: 'Revisar', priority: 3 })
 
-  it('envia estilo, IDs do espaço e o pedido sem expor credenciais', () => {
+  it('envia estilo, contexto interno e o pedido sem expor credenciais', () => {
     const messages = buildExternalMessages({
       prompt: 'Onde vai revisar?',
       context: {
@@ -73,11 +73,44 @@ describe('buildExternalMessages', () => {
     expect(messages).toHaveLength(2)
     expect(messages[0].role).toBe('system')
     expect(messages[0].content).toContain('Direto')
-    expect(messages[0].content).toContain('page_work="Trabalho"')
-    expect(messages[0].content).toContain('block_1="Revisar"')
+    expect(messages[0].content).toContain('[id=page_work] "Trabalho"')
+    expect(messages[0].content).toContain('[id=block_1] "Revisar"')
     expect(messages[0].content).toContain('08:00-18:00')
     expect(messages[1]).toEqual({ role: 'user', content: 'Onde vai revisar?' })
     expect(JSON.stringify(messages)).not.toContain('sk-')
+  })
+
+  it('instrui a não pedir IDs ao usuário e a resolver por nome/data/horário', () => {
+    const agenda = {
+      id: 'agenda_1',
+      title: 'Dentista',
+      date: '2026-11-30',
+      start: '14:00',
+      end: '15:00',
+      pageId: 'page_work',
+      notes: '',
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const messages = buildExternalMessages({
+      prompt: 'Cancela meu dentista de amanhã',
+      context: {
+        pages: [page],
+        blocks: [task],
+        routines: { tasks: [], history: {} },
+        agenda: [agenda],
+        suggestionCount: 0,
+        memory: EMPTY_AGENT_MEMORY,
+      },
+    })
+
+    const system = messages[0].content
+    expect(system).toContain('Nunca peça ou mencione IDs ao usuário')
+    expect(system).toContain('localize a página correspondente no contexto e use o ID interno dela no payload')
+    expect(system).toContain('identifique pelo título, data e horário')
+    expect(system).toContain('nunca por ID')
+    expect(system).toContain('[id=agenda_1] "Dentista" em 2026-11-30 das 14:00 às 15:00')
+    expect(system).toContain('página: Trabalho')
   })
 
   it('funciona sem contexto do espaço', () => {
