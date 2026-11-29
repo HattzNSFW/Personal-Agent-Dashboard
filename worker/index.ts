@@ -128,7 +128,7 @@ export default {
           model,
           messages,
           temperature: 0.7,
-          max_tokens: 700,
+          max_completion_tokens: 700,
         }),
         signal: controller.signal,
       })
