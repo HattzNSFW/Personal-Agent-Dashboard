@@ -13,10 +13,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'dark',
   sidebarCollapsed: false,
   aiPermissions: {
-    readData: false,
-    suggestions: false,
-    writeData: false,
-    destructive: false,
+    readData: true,
+    suggestions: true,
+    writeData: true,
+    destructive: true,
   },
 }
 

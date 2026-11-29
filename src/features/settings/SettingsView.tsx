@@ -140,9 +140,9 @@ export function SettingsView() {
         </p>
         <div className="settings__toggles">
           <Toggle label="Permitir leitura de dados" description="Permite enviar um resumo de páginas, tarefas, rotinas e agenda junto com a mensagem." checked={preferences.aiPermissions.readData} onChange={(value) => actions.updatePermission('readData', value)} />
-          <Toggle label="Permitir sugestões" description="Sugestões exigem aprovação antes de mudar qualquer dado." checked={preferences.aiPermissions.suggestions} onChange={(value) => actions.updatePermission('suggestions', value)} />
-          <Toggle label="Permitir escrita" description="Ainda exige confirmação para cada alteração proposta." checked={preferences.aiPermissions.writeData} onChange={(value) => actions.updatePermission('writeData', value)} />
-          <Toggle label="Operações destrutivas" description="Exclusões precisam de confirmação explícita mesmo com esta opção ativa." checked={preferences.aiPermissions.destructive} onChange={(value) => actions.updatePermission('destructive', value)} />
+          <Toggle label="Permitir sugestões" description="Permite que a Personal AI sugira ações e mudanças no seu espaço." checked={preferences.aiPermissions.suggestions} onChange={(value) => actions.updatePermission('suggestions', value)} />
+          <Toggle label="Permitir escrita" description="Ações seguras podem ser aplicadas automaticamente; ações destrutivas ou ambíguas pedem confirmação." checked={preferences.aiPermissions.writeData} onChange={(value) => actions.updatePermission('writeData', value)} />
+          <Toggle label="Operações destrutivas" description="Ações destrutivas só acontecem com sua confirmação explícita." checked={preferences.aiPermissions.destructive} onChange={(value) => actions.updatePermission('destructive', value)} />
         </div>
       </section>
 

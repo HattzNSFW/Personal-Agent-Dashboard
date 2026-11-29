@@ -27,7 +27,7 @@ describe('parseExternalReply', () => {
     expect(result.proposals[0]).toMatchObject({
       kind: 'create-task',
       description: 'Adicionar revisão',
-      requiresApproval: true,
+      requiresApproval: false,
       status: 'pending',
       payload: { text: 'Revisar relatório', pageId: 'page_work', priority: 3 },
     })
@@ -45,6 +45,20 @@ describe('parseExternalReply', () => {
     expect(result.proposals).toHaveLength(3)
     expect(result.proposals[0].payload.tone).toBe('direct')
     expect(result.proposals[1].payload.tone).toBe('detailed')
+  })
+
+  it('marca ações destrutivas como confirmação obrigatória', () => {
+    const result = parseExternalReply([
+      '```json',
+      JSON.stringify({ kind: 'delete-agenda-entry', description: 'Cancelar Dentista', payload: { id: 'agenda_1' } }),
+      '```',
+      '```json',
+      JSON.stringify({ kind: 'remember-fact', description: 'Lembrar', payload: { text: 'Gosta de café' } }),
+      '```',
+    ].join('\n'))
+    expect(result.proposals).toHaveLength(2)
+    expect(result.proposals[0]).toMatchObject({ kind: 'delete-agenda-entry', requiresApproval: true })
+    expect(result.proposals[1]).toMatchObject({ kind: 'remember-fact', requiresApproval: false })
   })
 
   it('mantém um bloco JSON inválido como texto', () => {

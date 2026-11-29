@@ -37,7 +37,7 @@ const DEFAULT_BANNER: BannerConfig = {
 const DEFAULT_PREFERENCES: Preferences = {
   theme: 'dark',
   sidebarCollapsed: false,
-  aiPermissions: { readData: false, suggestions: false, writeData: false, destructive: false },
+  aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
 }
 
 const DEFAULT_SETUP: SetupState = { completed: false, answers: null }
@@ -225,10 +225,10 @@ function normalizePreferences(value: unknown): Preferences {
     sidebarCollapsed: optionalBoolean(value.sidebarCollapsed),
     // Backups antigos podem conter chave/endpoint/modelo; nada disso é restaurado.
     aiPermissions: {
-      readData: optionalBoolean(permissions.readData),
-      suggestions: optionalBoolean(permissions.suggestions),
-      writeData: optionalBoolean(permissions.writeData),
-      destructive: optionalBoolean(permissions.destructive),
+      readData: optionalBoolean(permissions.readData, DEFAULT_PREFERENCES.aiPermissions.readData),
+      suggestions: optionalBoolean(permissions.suggestions, DEFAULT_PREFERENCES.aiPermissions.suggestions),
+      writeData: optionalBoolean(permissions.writeData, DEFAULT_PREFERENCES.aiPermissions.writeData),
+      destructive: optionalBoolean(permissions.destructive, DEFAULT_PREFERENCES.aiPermissions.destructive),
     },
   }
 }

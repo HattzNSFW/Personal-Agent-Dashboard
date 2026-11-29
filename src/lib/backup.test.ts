@@ -79,7 +79,7 @@ describe('validateBackup', () => {
     expect(result.data.preferences).toEqual({
       theme: 'dark',
       sidebarCollapsed: false,
-      aiPermissions: { readData: false, suggestions: false, writeData: false, destructive: false },
+      aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
     })
     expect(result.data.setup).toEqual({ completed: true, answers: null })
   })
@@ -101,7 +101,7 @@ describe('validateBackup', () => {
     expect(result.data.preferences).toEqual({
       theme: 'dark',
       sidebarCollapsed: false,
-      aiPermissions: { readData: false, suggestions: false, writeData: false, destructive: false },
+      aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
     })
     expect(JSON.stringify(result)).not.toContain('sk-secret')
     expect(JSON.stringify(result)).not.toContain('aiKeyConfigured')
@@ -190,6 +190,6 @@ describe('validateBackup', () => {
     })
     expect(result.data.pages[0].properties).toEqual([{ id: 'prop_1', key: 'Data', value: '' }])
     expect(result.data.preferences.theme).toBe('dark')
-    expect(result.data.preferences.aiPermissions.readData).toBe(false)
+    expect(result.data.preferences.aiPermissions.readData).toBe(true)
   })
 })

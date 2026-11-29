@@ -99,10 +99,23 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
 
     try {
       const response = await askConversation({ prompt, context, history })
+      let memory = state.agentMemory
+      let appliedCount = 0
+      const resolvedProposals = response.proposals.map((proposal) => {
+        if (proposal.requiresApproval) return proposal
+        const result = executeProposal(proposal, memory)
+        memory = result.memory
+        if (result.applied) {
+          appliedCount += 1
+          return { ...proposal, status: 'applied' as const }
+        }
+        return proposal
+      })
       actions.setAgentChat([
         ...nextChat,
-        makeChatMessage('agent', response.message, response.proposals),
+        makeChatMessage('agent', response.message, resolvedProposals),
       ])
+      if (appliedCount > 0) actions.notify(appliedCount === 1 ? 'Ação aplicada.' : `${appliedCount} ações aplicadas.`)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível falar com a Personal AI.'
       actions.setAgentChat([...nextChat, makeChatMessage('agent', message)])
@@ -140,112 +153,132 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
       : message))
   }
 
-  const applyProposal = (message: AgentMessage, proposal: AgentProposal) => {
+  const executeProposal = (
+    proposal: AgentProposal,
+    memory: typeof state.agentMemory,
+  ): { applied: boolean; memory: typeof state.agentMemory } => {
     const payload = proposal.payload
+    const permissions = state.preferences.aiPermissions
+    const destructive = proposal.kind === 'delete-agenda-entry' || proposal.kind === 'forget-fact' || proposal.kind === 'forget-route'
+    if (!permissions.suggestions || !permissions.writeData) return { applied: false, memory }
+    if (destructive && !permissions.destructive) return { applied: false, memory }
     switch (proposal.kind) {
       case 'create-page': {
         actions.createPage((payload.parentId as ID | null) ?? null, String(payload.title || 'Nova página'))
-        break
+        return { applied: true, memory }
       }
       case 'create-task': {
         const pageId = String(payload.pageId ?? '')
         const text = String(payload.text ?? '').trim()
-        if (!text || !state.pages.some((page) => page.id === pageId)) return
+        if (!text || !state.pages.some((page) => page.id === pageId)) return { applied: false, memory }
         const priority = Number(payload.priority) as Priority
         const blockId = actions.createBlock(pageId, 'todo')
         actions.updateBlock(blockId, {
           text,
           priority: priority === 2 || priority === 3 ? priority : 1,
         })
-        break
+        return { applied: true, memory }
       }
       case 'create-routine': {
         const input = payload.input as RoutineInput | undefined
-        if (!input?.text?.trim()) return
+        if (!input?.text?.trim()) return { applied: false, memory }
         actions.addRoutine(input)
-        break
+        return { applied: true, memory }
       }
       case 'set-priority': {
         const priority = Number(payload.priority) as Priority
-        if (![1, 2, 3].includes(priority)) return
+        if (![1, 2, 3].includes(priority)) return { applied: false, memory }
         actions.setBlockPriority(String(payload.blockId ?? ''), priority)
-        break
+        return { applied: true, memory }
       }
       case 'complete-task': {
         actions.completeTask(String(payload.blockId ?? ''))
-        break
+        return { applied: true, memory }
       }
       case 'update-chart': {
         actions.updateChartWithAI(String(payload.blockId ?? ''))
-        break
+        return { applied: true, memory }
       }
       case 'create-block': {
         const pageId = String(payload.pageId ?? '')
         const type = String(payload.type ?? 'paragraph') as Block['type']
-        if (!state.pages.some((page) => page.id === pageId)) return
+        if (!state.pages.some((page) => page.id === pageId)) return { applied: false, memory }
         const blockId = actions.createBlock(pageId, type)
         if (payload.text) actions.updateBlock(blockId, { text: String(payload.text) })
-        break
+        return { applied: true, memory }
       }
       case 'create-agenda-entry': {
         const input = payload.input as AgendaInput | undefined
-        if (!input?.title?.trim() || !isValidDateKey(input.date)) return
+        if (!input?.title?.trim() || !isValidDateKey(input.date)) return { applied: false, memory }
         actions.addAgendaEntry(input)
-        break
+        return { applied: true, memory }
       }
       case 'delete-agenda-entry': {
         const id = String(payload.id ?? '')
-        if (!state.agenda.some((entry) => entry.id === id)) return
+        if (!state.agenda.some((entry) => entry.id === id)) return { applied: false, memory }
         actions.deleteAgendaEntry(id)
-        break
+        return { applied: true, memory }
       }
       case 'remember-fact': {
         const text = String(payload.text ?? '').trim()
-        if (!text) return
-        actions.setAgentMemory(rememberFact(state.agentMemory, text))
-        break
+        if (!text) return { applied: false, memory }
+        const next = rememberFact(memory, text)
+        actions.setAgentMemory(next)
+        return { applied: true, memory: next }
       }
       case 'add-route': {
         const keywords = Array.isArray(payload.keywords)
           ? payload.keywords.filter((word): word is string => typeof word === 'string')
           : []
         const pageId = String(payload.pageId ?? '')
-        if (!keywords.length || !state.pages.some((page) => page.id === pageId)) return
-        actions.setAgentMemory(addRoute(state.agentMemory, keywords, pageId))
-        break
+        if (!keywords.length || !state.pages.some((page) => page.id === pageId)) return { applied: false, memory }
+        const next = addRoute(memory, keywords, pageId)
+        actions.setAgentMemory(next)
+        return { applied: true, memory: next }
       }
       case 'forget-fact': {
         const factId = String(payload.factId ?? '')
-        if (!state.agentMemory.facts.some((fact) => fact.id === factId)) return
-        actions.setAgentMemory(forgetFact(state.agentMemory, factId))
-        break
+        if (!memory.facts.some((fact) => fact.id === factId)) return { applied: false, memory }
+        const next = forgetFact(memory, factId)
+        actions.setAgentMemory(next)
+        return { applied: true, memory: next }
       }
       case 'forget-route': {
         const routeId = String(payload.routeId ?? '')
-        if (!state.agentMemory.routes.some((route) => route.id === routeId)) return
-        actions.setAgentMemory(forgetRoute(state.agentMemory, routeId))
-        break
+        if (!memory.routes.some((route) => route.id === routeId)) return { applied: false, memory }
+        const next = forgetRoute(memory, routeId)
+        actions.setAgentMemory(next)
+        return { applied: true, memory: next }
       }
       case 'set-work-window': {
         const next = setWorkWindow(
-          state.agentMemory,
+          memory,
           typeof payload.start === 'string' ? payload.start : '',
           typeof payload.end === 'string' ? payload.end : '',
         )
-        if (next === state.agentMemory) return
+        if (next === memory) return { applied: false, memory }
         actions.setAgentMemory(next)
-        break
+        return { applied: true, memory: next }
       }
       case 'set-tone': {
         const tone = parseAgentTone(String(payload.tone ?? ''))
-        if (!tone) return
-        actions.setAgentMemory(setAgentTone(state.agentMemory, tone))
-        break
+        if (!tone) return { applied: false, memory }
+        const next = setAgentTone(memory, tone)
+        actions.setAgentMemory(next)
+        return { applied: true, memory: next }
       }
       default: {
         actions.notify('Esta proposta precisa ser aplicada na própria página.')
-        return
+        return { applied: false, memory }
       }
+    }
+  }
+
+  const applyProposal = (message: AgentMessage, proposal: AgentProposal) => {
+    const result = executeProposal(proposal, state.agentMemory)
+    if (!result.applied) {
+      actions.notify('Não foi possível aplicar esta ação. Verifique as permissões ou os dados.')
+      return
     }
     setProposalStatus(message.id, proposal.id, 'applied')
     actions.notify(`Aplicado: ${proposal.description}`)
@@ -348,7 +381,7 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
                   {chat.length === 0 && (
                     <div className="ai-chat__empty">
                       <span className="ai-chat__empty-icon"><Sparkles size={18} /></span>
-                      <p>Converse comigo para organizar tarefas, rotinas, agenda e ideias. Eu sempre peço confirmação antes de mudar algo.</p>
+                      <p>Converse comigo para organizar tarefas, rotinas, agenda e ideias. Eu cuido das ações simples na hora e peço confirmação só quando algo for destrutivo ou ambíguo.</p>
                     </div>
                   )}
                   {chat.map((message, index) => (
@@ -484,12 +517,12 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
 
             <section className="ai-panel__section">
               <h3>Permissões configuradas</h3>
-              <p>As permissões abaixo controlam o que a Personal AI recebe e o que pode propor. Toda escrita exige sua confirmação.</p>
+              <p>As permissões abaixo controlam o que a Personal AI recebe e o que pode fazer. Ações seguras podem ser aplicadas automaticamente; ações destrutivas ou ambíguas pedem confirmação.</p>
               <div className="ai-permissions">
                 <div><LockKeyhole size={15} /> Leitura de dados: <strong>{permissions.readData ? 'permitida' : 'bloqueada'}</strong></div>
                 <div><ShieldCheck size={15} /> Sugestões: <strong>{permissions.suggestions ? 'permitidas' : 'bloqueadas'}</strong></div>
-                <div><LockKeyhole size={15} /> Escrita: <strong>{permissions.writeData ? 'permitida com aprovação' : 'bloqueada'}</strong></div>
-                <div><ShieldCheck size={15} /> Exclusões: <strong>sempre exigem confirmação</strong></div>
+                <div><LockKeyhole size={15} /> Escrita: <strong>{permissions.writeData ? 'permitida' : 'bloqueada'}</strong></div>
+                <div><ShieldCheck size={15} /> Ações destrutivas: <strong>{permissions.destructive ? 'com confirmação' : 'bloqueadas'}</strong></div>
               </div>
               <button type="button" className="text-action" onClick={() => { onClose(); onOpenSettings() }}>
                 <Settings2 size={14} /> Abrir ajustes

@@ -37,6 +37,16 @@ const DESCRIPTIONS: Record<AgentProposalKind, string> = {
   'set-tone': 'Mudar estilo de conversa',
 }
 
+const CONFIRMATION_KINDS = new Set<AgentProposalKind>([
+  'delete-agenda-entry',
+  'forget-fact',
+  'forget-route',
+])
+
+function needsConfirmation(kind: AgentProposalKind): boolean {
+  return CONFIRMATION_KINDS.has(kind)
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -164,11 +174,12 @@ function makeProposal(kind: AgentProposalKind, raw: unknown): AgentProposal | nu
   const payload = payloadFor(kind, source)
   if (!payload) return null
   const description = isRecord(raw) && typeof raw.description === 'string' ? raw.description : ''
+  const requestedApproval = isRecord(raw) ? raw.requiresApproval === true : false
   return {
     id: createId('ext'),
     kind,
     description: text(description, 240) ?? DESCRIPTIONS[kind],
-    requiresApproval: true,
+    requiresApproval: needsConfirmation(kind) || requestedApproval,
     payload,
     status: 'pending',
   }
@@ -254,10 +265,11 @@ export function buildExternalMessages(request: AIRequest): ModelMessage[] {
   const system = [
     'Você é a Personal AI, assistente pessoal do Personal OS. Use sempre esse nome ao responder: se perguntarem quem você é, diga exatamente que é a Personal AI, assistente do Personal OS. Fale em português do Brasil, de forma natural, sem citar provedores, modelos, chaves ou endereços e sem adotar qualquer outro nome de assistente.',
     `Modo de fala obrigatório: ${tone}. Amigável = acolhedor e leve; Direto = curto e sem rodeios; Detalhista = explica contexto e motivo. Se o usuário pedir para mudar o estilo, responda no novo estilo a partir daí.`,
-    'Você nunca altera o workspace sozinho. Nunca diga que criou, alterou, concluiu ou excluiu algo: apenas proponha ações. O usuário confirma cada proposta antes de qualquer alteração.',
-    `Se o pedido exigir mudança no workspace, responda "Proponho ..." e inclua no máximo 3 propostas, cada uma em um bloco de código json separado, com {"kind", "description", "payload"}. Kinds permitidos: ${schemas}.`,
+    'Aja de forma natural, clara e útil. Você não altera o workspace diretamente pelo texto: mudanças reais acontecem por propostas no formato JSON. Para ações seguras (criar página/tarefa/rotina/bloco, agendar, concluir tarefa, definir prioridade, ajustar gráfico, lembrar, definir destino, ajustar horários, mudar tom), inclua a proposta e fale de forma natural; o app aplica essas ações automaticamente.',
+    `Quando houver mudança no workspace, inclua no máximo 3 propostas, cada uma em um bloco de código json separado, com {"kind", "description", "payload"}. Kinds permitidos: ${schemas}. Não force o prefixo "Proponho..."; escreva naturalmente.`,
+    'Para ações destrutivas (cancelar compromisso da agenda, esquecer lembrete, esquecer destino) ou quando houver ambiguidade, não aplique como certeza: explique claramente o que será afetado e peça confirmação. Nessas propostas destrutivas, seja específico (ex.: "compromisso Dentista em 30/11 14:00-15:00").',
     'Nunca peça ou mencione IDs ao usuário. IDs existem apenas internamente no contexto para você montar payloads corretos. Ao falar com o usuário, use nomes de páginas, títulos de tarefas, nomes de rotinas e, para agenda, título + data + horário.',
-    'Quando o usuário citar um lugar/página pelo nome, localize a página correspondente no contexto e use o ID interno dela no payload. Se não existir, pergunte qual página existente ele quer usar (pelo nome) ou proponha criar a página.',
+    'Quando o usuário citar um lugar/página pelo nome, localize a página correspondente no contexto e use o ID interno dela no payload. Se não existir, pergunte qual página existente ele quer usar (pelo nome) ou ofereça criar a página.',
     'Para compromissos da agenda, identifique pelo título, data e horário. Se houver ambiguidade, pergunte qual compromisso pelo nome/data/horário, nunca por ID. Ao propor excluir agenda, use o id interno no payload, mas descreva claramente qual compromisso será removido.',
     'Se não precisar propor nada, responda apenas em texto, sem bloco json.',
     `Dados do espaço:\n${summarizeContext(request)}`,

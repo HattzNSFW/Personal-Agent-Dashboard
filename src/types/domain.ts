@@ -152,7 +152,7 @@ export interface AgentProposal {
   id: ID
   kind: AgentProposalKind
   description: string
-  requiresApproval: true
+  requiresApproval: boolean
   payload: Record<string, unknown>
   status?: 'pending' | 'applied' | 'dismissed'
 }

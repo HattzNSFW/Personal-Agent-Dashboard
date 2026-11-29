@@ -32,7 +32,7 @@ export function localChartProposal(
     id: createId('ai-chart'),
     kind: 'update-chart',
     description: `Atualizar “${block.text || 'Gráfico'}” com os checklists concluídos de ${scopeLabel}.`,
-    requiresApproval: true,
+    requiresApproval: false,
     payload: {
       blockId: block.id,
       caption: 'routines',
