@@ -30,6 +30,9 @@ export interface DashboardWidgetConfig {
   id: DashboardWidgetId
   visible: boolean
   size: DashboardWidgetSize
+  /** Opcional; quando ausente, é derivado de `size` para manter layouts antigos válidos. */
+  colSpan?: number
+  rowSpan?: number
 }
 
 export interface DashboardHeroConfig {

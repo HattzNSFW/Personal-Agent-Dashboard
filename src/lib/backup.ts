@@ -7,6 +7,7 @@ import { normalizeAgentChat, normalizeAgentMemory } from './memory'
 import { normalizeAgenda } from './schedule'
 import { inferExampleStatus } from './presets'
 import { DEFAULT_DETAIL, DETAIL_LEVELS } from './setup'
+import { normalizeColSpan, normalizeRowSpan, spansForSize } from './dashboard'
 
 type UnknownRecord = Record<string, unknown>
 
@@ -241,16 +242,41 @@ function normalizeAssets(value: unknown): BackupFile['data']['assets'] {
 
 function normalizeDashboardWidgets(value: unknown): Preferences['dashboard']['widgets'] {
   const widgetsRaw = Array.isArray(value) ? value : []
-  const byId = new Map<DashboardWidgetId, { visible: boolean; size: 'sm' | 'md' | 'wide' }>()
+  type StoredWidget = {
+    visible: boolean
+    size: 'sm' | 'md' | 'wide'
+    colSpan: unknown
+    rowSpan: unknown
+    hasSpans: boolean
+  }
+  const byId = new Map<DashboardWidgetId, StoredWidget>()
   for (const raw of widgetsRaw) {
     if (!isRecord(raw) || typeof raw.id !== 'string') continue
     if (!DASHBOARD_WIDGET_IDS.has(raw.id as DashboardWidgetId)) continue
-    const size = typeof raw.size === 'string' && WIDGET_SIZES.has(raw.size as 'sm' | 'md' | 'wide') ? raw.size as 'sm' | 'md' | 'wide' : 'md'
-    byId.set(raw.id as DashboardWidgetId, { visible: optionalBoolean(raw.visible, true), size })
+    const size = typeof raw.size === 'string' && WIDGET_SIZES.has(raw.size as 'sm' | 'md' | 'wide')
+      ? raw.size as 'sm' | 'md' | 'wide'
+      : 'md'
+    byId.set(raw.id as DashboardWidgetId, {
+      visible: optionalBoolean(raw.visible, true),
+      size,
+      colSpan: raw.colSpan,
+      rowSpan: raw.rowSpan,
+      hasSpans: 'colSpan' in raw || 'rowSpan' in raw,
+    })
   }
   return DEFAULT_DASHBOARD_WIDGETS.map((widget) => {
     const found = byId.get(widget.id)
-    return { id: widget.id, visible: found?.visible ?? widget.visible, size: found?.size ?? widget.size }
+    const result: Preferences['dashboard']['widgets'][number] = {
+      id: widget.id,
+      visible: found?.visible ?? widget.visible,
+      size: found?.size ?? widget.size,
+    }
+    if (found?.hasSpans) {
+      const fallback = spansForSize(result.size)
+      result.colSpan = normalizeColSpan(found.colSpan, fallback.colSpan)
+      result.rowSpan = normalizeRowSpan(found.rowSpan, fallback.rowSpan)
+    }
+    return result
   })
 }
 
