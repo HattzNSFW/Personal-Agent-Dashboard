@@ -24,6 +24,9 @@ export const DEFAULT_DASHBOARD_LAYOUT: Preferences['dashboard'] = {
     { id: 'recent', visible: true, size: 'md' },
     { id: 'quick-access', visible: true, size: 'md' },
     { id: 'ai', visible: true, size: 'md' },
+    { id: 'focus', visible: false, size: 'md' },
+    { id: 'week-summary', visible: false, size: 'md' },
+    { id: 'quick-note', visible: false, size: 'md' },
   ],
   hero: {
     enabled: true,
@@ -34,6 +37,7 @@ export const DEFAULT_DASHBOARD_LAYOUT: Preferences['dashboard'] = {
     overlay: 'dark',
     overlayIntensity: 45,
   },
+  quickNote: '',
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -65,6 +69,9 @@ const HERO_OVERLAYS = new Set(['none', 'dark', 'light'] as const)
 function normalizeDashboardLayout(stored: Preferences['dashboard'] | undefined): Preferences['dashboard'] {
   const byId = new Map((stored?.widgets ?? []).filter((widget) => DASHBOARD_WIDGET_IDS.has(widget.id)).map((widget) => [widget.id, widget]))
   const rawHero = (stored as { hero?: Partial<Preferences['dashboard']['hero']> } | undefined)?.hero
+  const quickNote = typeof (stored as { quickNote?: unknown } | undefined)?.quickNote === 'string'
+    ? ((stored as { quickNote?: string }).quickNote ?? '').slice(0, 2000)
+    : DEFAULT_DASHBOARD_LAYOUT.quickNote
   return {
     widgets: DEFAULT_DASHBOARD_LAYOUT.widgets.map((widget) => {
       const found = byId.get(widget.id)
@@ -80,6 +87,7 @@ function normalizeDashboardLayout(stored: Preferences['dashboard'] | undefined):
       overlay: rawHero?.overlay && HERO_OVERLAYS.has(rawHero.overlay) ? rawHero.overlay : DEFAULT_DASHBOARD_LAYOUT.hero.overlay,
       overlayIntensity: typeof rawHero?.overlayIntensity === 'number' ? Math.min(100, Math.max(0, Math.round(rawHero.overlayIntensity))) : DEFAULT_DASHBOARD_LAYOUT.hero.overlayIntensity,
     },
+    quickNote,
   }
 }
 

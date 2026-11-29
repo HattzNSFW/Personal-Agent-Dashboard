@@ -20,6 +20,9 @@ export type DashboardWidgetId =
   | 'recent'
   | 'quick-access'
   | 'ai'
+  | 'focus'
+  | 'week-summary'
+  | 'quick-note'
 
 export type DashboardWidgetSize = 'sm' | 'md' | 'wide'
 
@@ -42,6 +45,7 @@ export interface DashboardHeroConfig {
 export interface DashboardLayout {
   widgets: DashboardWidgetConfig[]
   hero: DashboardHeroConfig
+  quickNote: string
 }
 
 /** 1 = padrão, 3 = mais alta. */

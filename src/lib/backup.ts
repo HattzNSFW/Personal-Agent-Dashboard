@@ -13,11 +13,12 @@ type UnknownRecord = Record<string, unknown>
 const THEMES = new Set<ThemeName>(['dark', 'light', 'midnight', 'pearl', 'lavender', 'sage', 'obsidian'])
 const FONTS = new Set<FontName>(['system', 'inter', 'manrope', 'dm-sans', 'serif'])
 const ACCENTS = new Set<AccentColor>(['blue', 'silver', 'violet', 'emerald', 'amber', 'rose', 'cyan'])
-const DEFAULT_DASHBOARD_WIDGETS: Array<{ id: DashboardWidgetId; size: 'sm' | 'md' | 'wide' }> = [
-  { id: 'overview', size: 'wide' }, { id: 'tasks', size: 'md' }, { id: 'routines', size: 'md' },
-  { id: 'agenda', size: 'md' }, { id: 'goals', size: 'md' }, { id: 'progress', size: 'md' },
-  { id: 'activity-chart', size: 'md' }, { id: 'spaces-chart', size: 'md' }, { id: 'calendar', size: 'md' },
-  { id: 'upcoming-dates', size: 'md' }, { id: 'recent', size: 'md' }, { id: 'quick-access', size: 'md' }, { id: 'ai', size: 'md' },
+const DEFAULT_DASHBOARD_WIDGETS: Array<{ id: DashboardWidgetId; size: 'sm' | 'md' | 'wide'; visible: boolean }> = [
+  { id: 'overview', size: 'wide', visible: true }, { id: 'tasks', size: 'md', visible: true }, { id: 'routines', size: 'md', visible: true },
+  { id: 'agenda', size: 'md', visible: true }, { id: 'goals', size: 'md', visible: true }, { id: 'progress', size: 'md', visible: true },
+  { id: 'activity-chart', size: 'md', visible: true }, { id: 'spaces-chart', size: 'md', visible: true }, { id: 'calendar', size: 'md', visible: true },
+  { id: 'upcoming-dates', size: 'md', visible: true }, { id: 'recent', size: 'md', visible: true }, { id: 'quick-access', size: 'md', visible: true }, { id: 'ai', size: 'md', visible: true },
+  { id: 'focus', size: 'md', visible: false }, { id: 'week-summary', size: 'md', visible: false }, { id: 'quick-note', size: 'md', visible: false },
 ]
 const DASHBOARD_WIDGET_IDS = new Set<DashboardWidgetId>(DEFAULT_DASHBOARD_WIDGETS.map((widget) => widget.id))
 const WIDGET_SIZES = new Set(['sm', 'md', 'wide'] as const)
@@ -51,8 +52,9 @@ const DEFAULT_PREFERENCES: Preferences = {
   sidebarCollapsed: false,
   aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
   dashboard: {
-    widgets: DEFAULT_DASHBOARD_WIDGETS.map((widget) => ({ ...widget, visible: true })),
+    widgets: DEFAULT_DASHBOARD_WIDGETS.map((widget) => ({ ...widget })),
     hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
+    quickNote: '',
   },
 }
 
@@ -246,7 +248,7 @@ function normalizeDashboardLayout(value: unknown): Preferences['dashboard'] {
   return {
     widgets: DEFAULT_DASHBOARD_WIDGETS.map((widget) => {
       const found = byId.get(widget.id)
-      return { id: widget.id, visible: found?.visible ?? true, size: found?.size ?? widget.size }
+      return { id: widget.id, visible: found?.visible ?? widget.visible, size: found?.size ?? widget.size }
     }),
     hero: {
       enabled: optionalBoolean(heroRaw.enabled, true),
@@ -257,6 +259,7 @@ function normalizeDashboardLayout(value: unknown): Preferences['dashboard'] {
       overlay: enumValue(heroRaw.overlay, BANNER_OVERLAYS, 'dark'),
       overlayIntensity: optionalNumber(heroRaw.overlayIntensity, 45, 0, 100),
     },
+    quickNote: isRecord(value) ? optionalString(value.quickNote).slice(0, 2000) : '',
   }
 }
 

@@ -97,8 +97,12 @@ describe('validateBackup', () => {
           { id: 'recent', visible: true, size: 'md' },
           { id: 'quick-access', visible: true, size: 'md' },
           { id: 'ai', visible: true, size: 'md' },
+          { id: 'focus', visible: false, size: 'md' },
+          { id: 'week-summary', visible: false, size: 'md' },
+          { id: 'quick-note', visible: false, size: 'md' },
         ],
         hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
+        quickNote: '',
       },
     })
     expect(result.data.setup).toEqual({ completed: true, answers: null })
@@ -139,8 +143,12 @@ describe('validateBackup', () => {
           { id: 'recent', visible: true, size: 'md' },
           { id: 'quick-access', visible: true, size: 'md' },
           { id: 'ai', visible: true, size: 'md' },
+          { id: 'focus', visible: false, size: 'md' },
+          { id: 'week-summary', visible: false, size: 'md' },
+          { id: 'quick-note', visible: false, size: 'md' },
         ],
         hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
+        quickNote: '',
       },
     })
     expect(JSON.stringify(result)).not.toContain('sk-secret')

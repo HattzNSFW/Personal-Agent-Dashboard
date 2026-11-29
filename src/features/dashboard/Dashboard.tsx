@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
-  ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CalendarClock, CheckCircle2, Clock3, Compass, LayoutGrid, ListTodo,
-  Plus, RotateCcw, Settings2, Sparkles, Star, Target,
+  ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CalendarClock, CheckCircle2, Clock3, Compass, EyeOff, LayoutGrid, LayoutTemplate, ListTodo,
+  Plus, RotateCcw, Settings2, Sparkles, Star, StickyNote, Target, TrendingUp,
 } from 'lucide-react'
 import type { Block, DashboardWidgetId, Page } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -33,7 +33,72 @@ const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
   recent: 'Atividade recente',
   'quick-access': 'Acesso rápido',
   ai: 'Personal AI',
+  focus: 'Foco do dia',
+  'week-summary': 'Resumo da semana',
+  'quick-note': 'Nota rápida',
 }
+
+type WidgetPresetId = 'complete' | 'essential' | 'focus' | 'minimal'
+
+interface DashboardPreset {
+  id: WidgetPresetId
+  name: string
+  description: string
+  widgets: Array<{ id: DashboardWidgetId; visible: boolean; size: 'sm' | 'md' | 'wide' }>
+}
+
+const ALL_WIDGET_IDS: DashboardWidgetId[] = [
+  'overview', 'tasks', 'routines', 'agenda', 'goals', 'progress',
+  'activity-chart', 'spaces-chart', 'calendar', 'upcoming-dates', 'recent', 'quick-access', 'ai',
+  'focus', 'week-summary', 'quick-note',
+]
+
+function buildPresetWidgets(visible: Array<{ id: DashboardWidgetId; size?: 'sm' | 'md' | 'wide' }>): DashboardPreset['widgets'] {
+  const visibleMap = new Map(visible.map((w, i) => [w.id, { size: w.size ?? 'md', order: i }]))
+  const ordered = [...visible.map((w) => w.id), ...ALL_WIDGET_IDS.filter((id) => !visibleMap.has(id))]
+  return ordered.map((id) => ({
+    id,
+    visible: visibleMap.has(id),
+    size: visibleMap.get(id)?.size ?? (id === 'overview' ? 'wide' : 'md'),
+  }))
+}
+
+const DASHBOARD_PRESETS: DashboardPreset[] = [
+  {
+    id: 'complete',
+    name: 'Completo',
+    description: 'Todos os widgets ativos para uma visão total do seu dia.',
+    widgets: buildPresetWidgets([
+      { id: 'overview', size: 'wide' }, { id: 'tasks' }, { id: 'routines' }, { id: 'agenda' }, { id: 'goals' }, { id: 'progress' },
+      { id: 'activity-chart' }, { id: 'spaces-chart' }, { id: 'calendar' }, { id: 'upcoming-dates' }, { id: 'recent' }, { id: 'quick-access' }, { id: 'ai' },
+      { id: 'focus' }, { id: 'week-summary' }, { id: 'quick-note' },
+    ]),
+  },
+  {
+    id: 'essential',
+    name: 'Essencial',
+    description: 'O essencial para acompanhar tarefas, agenda e progresso.',
+    widgets: buildPresetWidgets([
+      { id: 'overview', size: 'wide' }, { id: 'tasks' }, { id: 'agenda' }, { id: 'routines' }, { id: 'progress' }, { id: 'recent' }, { id: 'quick-access' },
+    ]),
+  },
+  {
+    id: 'focus',
+    name: 'Foco',
+    description: 'Menos ruído, com foco em execução e prioridades do dia.',
+    widgets: buildPresetWidgets([
+      { id: 'focus', size: 'wide' }, { id: 'tasks' }, { id: 'routines' }, { id: 'agenda' }, { id: 'quick-note' }, { id: 'ai' },
+    ]),
+  },
+  {
+    id: 'minimal',
+    name: 'Minimalista',
+    description: 'Limpo e direto, só com o que importa agora.',
+    widgets: buildPresetWidgets([
+      { id: 'overview', size: 'wide' }, { id: 'quick-access' }, { id: 'ai' },
+    ]),
+  },
+]
 
 interface DashboardProps {
   onNavigate: (view: View) => void
@@ -115,21 +180,27 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
     actions.updatePreferences({ dashboard: { ...layout, widgets } })
   }
 
-  const toggleWidget = (id: DashboardWidgetId) => {
-    updateLayout(layout.widgets.map((widget) => widget.id === id ? { ...widget, visible: !widget.visible } : widget))
-  }
-
   const moveWidget = (id: DashboardWidgetId, direction: 'up' | 'down') => {
+    const visibleIds = layout.widgets.filter((widget) => widget.visible).map((widget) => widget.id)
+    const visibleIndex = visibleIds.indexOf(id)
+    const swapVisibleIndex = direction === 'up' ? visibleIndex - 1 : visibleIndex + 1
+    if (visibleIndex < 0 || swapVisibleIndex < 0 || swapVisibleIndex >= visibleIds.length) return
+    const swapId = visibleIds[swapVisibleIndex]
     const index = layout.widgets.findIndex((widget) => widget.id === id)
-    const swap = direction === 'up' ? index - 1 : index + 1
-    if (index < 0 || swap < 0 || swap >= layout.widgets.length) return
+    const swapIndex = layout.widgets.findIndex((widget) => widget.id === swapId)
+    if (index < 0 || swapIndex < 0) return
     const next = [...layout.widgets]
     const [item] = next.splice(index, 1)
-    next.splice(swap, 0, item)
+    const targetIndex = next.findIndex((widget) => widget.id === swapId)
+    next.splice(direction === 'up' ? targetIndex : targetIndex + 1, 0, item)
     updateLayout(next)
   }
 
   const restoreLayout = () => actions.updatePreferences({ dashboard: DEFAULT_DASHBOARD_LAYOUT })
+
+  const applyPreset = (preset: DashboardPreset) => {
+    actions.updatePreferences({ dashboard: { ...layout, widgets: preset.widgets } })
+  }
 
   const cycleSize = (id: DashboardWidgetId) => {
     const order: Array<'sm' | 'md' | 'wide'> = ['sm', 'md', 'wide']
@@ -143,6 +214,32 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
   const updateHero = (patch: Partial<typeof layout.hero>) => {
     actions.updatePreferences({ dashboard: { ...layout, hero: { ...layout.hero, ...patch } } })
   }
+
+  const removeWidget = (id: DashboardWidgetId) => {
+    updateLayout(layout.widgets.map((widget) => widget.id === id ? { ...widget, visible: false } : widget))
+  }
+
+  const addWidget = (id: DashboardWidgetId) => {
+    const next = layout.widgets.map((widget) => widget.id === id ? { ...widget, visible: true } : widget)
+    const addedIndex = next.findIndex((widget) => widget.id === id)
+    if (addedIndex >= 0) {
+      const [added] = next.splice(addedIndex, 1)
+      let insertAt = next.length
+      for (let i = next.length - 1; i >= 0; i -= 1) {
+        if (next[i].visible) { insertAt = i + 1; break }
+      }
+      if (!next.some((w) => w.visible)) insertAt = 0
+      next.splice(insertAt, 0, added)
+    }
+    updateLayout(next)
+  }
+
+  const activePresetId = DASHBOARD_PRESETS.find((preset) => preset.widgets.every((pw, index) => {
+    const current = layout.widgets[index]
+    return current && current.id === pw.id && current.visible === pw.visible && current.size === pw.size
+  }))?.id ?? null
+
+  const hiddenWidgets = layout.widgets.filter((widget) => !widget.visible)
 
   const isVisible = (id: DashboardWidgetId) => {
     if (id === 'progress' && !(showMetric('Progresso de hábitos') || showMetric('Tarefas concluídas'))) return false
@@ -374,6 +471,52 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
             <button type="button" className="text-action" onClick={onOpenAI}>Ver painel <ArrowRight size={14} /></button>
           </section>
         )
+      case 'focus':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><Target size={17} /></span><h2>Foco do dia</h2><small>{Math.min(pending.length, 3)}</small></div>
+            {pending.length ? (
+              <ul className="task-list">
+                {pending.slice(0, 3).map((entry) => (
+                  <li key={entry.block.id}>
+                    <button type="button" className="task-list__check" aria-label={`Concluir ${entry.block.text}`} onClick={() => actions.completeTask(entry.block.id)} />
+                    <span className={`task-list__priority task-list__priority--${priorityOf(entry.block)}`} title={`Prioridade ${PRIORITY_LABELS[priorityOf(entry.block)]}`}>{priorityOf(entry.block)}</span>
+                    <button type="button" className="task-list__text" onClick={() => onNavigate({ kind: 'page', id: entry.page.id })}>
+                      <span>{entry.block.text || 'Sem descrição'}</span>
+                      <small>{entry.page.icon} {entry.page.title}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <EmptyState compact icon={<CheckCircle2 size={20} />} title="Sem foco pendente" description="Quando houver tarefas pendentes, as mais importantes aparecem aqui." />}
+          </section>
+        )
+      case 'week-summary':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><TrendingUp size={17} /></span><h2>Resumo da semana</h2></div>
+            <div className="stat-row">
+              <Stat label="Concluídas" value={completed} />
+              <Stat label="Pendentes" value={pending.length} />
+              <Stat label="Rotinas hoje" value={routineInfo.done} />
+              <Stat label="Agenda hoje" value={todayAgenda.length} />
+            </div>
+          </section>
+        )
+      case 'quick-note':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><StickyNote size={17} /></span><h2>Nota rápida</h2></div>
+            <textarea
+              className="dashboard-quick-note"
+              placeholder="Escreva um lembrete rápido..."
+              defaultValue={layout.quickNote}
+              onBlur={(e) => {
+                if (e.target.value !== layout.quickNote) actions.updatePreferences({ dashboard: { ...layout, quickNote: e.target.value.slice(0, 2000) } })
+              }}
+            />
+          </section>
+        )
       default:
         return null
     }
@@ -415,9 +558,32 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
           <div className="dashboard-customize__head">
             <div>
               <h2>Personalizar dashboard</h2>
-              <p>Configure hero, visibilidade, tamanho e ordem dos widgets. Salvo automaticamente.</p>
+              <p>Escolha um preset, ajuste o hero e adicione ou remova widgets. Tudo é salvo automaticamente.</p>
             </div>
             <Button variant="ghost" icon={<RotateCcw size={15} />} onClick={restoreLayout}>Restaurar padrão</Button>
+          </div>
+
+          <div className="dashboard-customize__section">
+            <h3><LayoutTemplate size={15} /> Presets de layout</h3>
+            <p className="dashboard-customize__hint">Presets mudam quais widgets aparecem, a ordem e o tamanho. Seu hero e sua nota rápida são mantidos.</p>
+            <div className="dashboard-preset-grid">
+              {DASHBOARD_PRESETS.map((preset) => {
+                const active = activePresetId === preset.id
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`dashboard-preset-card ${active ? 'is-active' : ''}`}
+                    onClick={() => applyPreset(preset)}
+                    aria-pressed={active}
+                  >
+                    <span className="dashboard-preset-card__name">{preset.name}</span>
+                    <span className="dashboard-preset-card__desc">{preset.description}</span>
+                    <span className="dashboard-preset-card__meta">{preset.widgets.filter((w) => w.visible).length} widgets</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           <div className="dashboard-customize__section">
@@ -470,25 +636,44 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
           </div>
 
           <div className="dashboard-customize__section">
-            <h3>Widgets</h3>
+            <h3>Widgets ativos</h3>
+            <p className="dashboard-customize__hint">Reordene, ajuste o tamanho ou remova widgets do seu dashboard.</p>
             <div className="dashboard-customize__list">
-              {layout.widgets.map((widget, index) => (
+              {layout.widgets.filter((widget) => widget.visible).map((widget, index, visibleList) => (
                 <div key={widget.id} className="dashboard-customize__item">
-                  <Toggle
-                    label={WIDGET_LABELS[widget.id]}
-                    checked={widget.visible}
-                    onChange={() => toggleWidget(widget.id)}
-                  />
+                  <div className="dashboard-customize__item-info">
+                    <span className="dashboard-customize__item-name">{WIDGET_LABELS[widget.id]}</span>
+                    <span className="dashboard-customize__item-size">{widget.size === 'sm' ? 'Pequeno' : widget.size === 'wide' ? 'Grande' : 'Médio'}</span>
+                  </div>
                   <div className="dashboard-customize__actions">
                     <button type="button" className="dashboard-customize__size" onClick={() => cycleSize(widget.id)} title="Alterar tamanho">
                       {widget.size === 'sm' ? 'P' : widget.size === 'wide' ? 'G' : 'M'}
                     </button>
                     <IconButton label="Mover para cima" disabled={index === 0} onClick={() => moveWidget(widget.id, 'up')}><ArrowUp size={15} /></IconButton>
-                    <IconButton label="Mover para baixo" disabled={index === layout.widgets.length - 1} onClick={() => moveWidget(widget.id, 'down')}><ArrowDown size={15} /></IconButton>
+                    <IconButton label="Mover para baixo" disabled={index === visibleList.length - 1} onClick={() => moveWidget(widget.id, 'down')}><ArrowDown size={15} /></IconButton>
+                    <button type="button" className="dashboard-customize__remove" onClick={() => removeWidget(widget.id)} title="Remover widget">
+                      <EyeOff size={14} />
+                      <span>Remover</span>
+                    </button>
                   </div>
                 </div>
               ))}
             </div>
+
+            {hiddenWidgets.length > 0 && (
+              <div className="dashboard-customize__add">
+                <h4>Adicionar widgets</h4>
+                <p className="dashboard-customize__hint">Widgets disponíveis para colocar no seu dashboard.</p>
+                <div className="dashboard-customize__add-grid">
+                  {hiddenWidgets.map((widget) => (
+                    <button key={widget.id} type="button" className="dashboard-customize__add-card" onClick={() => addWidget(widget.id)}>
+                      <span className="dashboard-customize__add-name">{WIDGET_LABELS[widget.id]}</span>
+                      <span className="dashboard-customize__add-action"><Plus size={14} /> Adicionar</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       )}
