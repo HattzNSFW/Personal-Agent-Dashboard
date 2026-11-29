@@ -77,10 +77,29 @@ describe('validateBackup', () => {
       name: 'arquivo', type: 'application/octet-stream', size: 0,
     })
     expect(result.data.preferences).toEqual({
-      theme: 'dark',
+      theme: 'obsidian',
       font: 'system',
+      accent: 'blue',
       sidebarCollapsed: false,
       aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
+      dashboard: {
+        widgets: [
+          { id: 'overview', visible: true, size: 'wide' },
+          { id: 'tasks', visible: true, size: 'md' },
+          { id: 'routines', visible: true, size: 'md' },
+          { id: 'agenda', visible: true, size: 'md' },
+          { id: 'goals', visible: true, size: 'md' },
+          { id: 'progress', visible: true, size: 'md' },
+          { id: 'activity-chart', visible: true, size: 'md' },
+          { id: 'spaces-chart', visible: true, size: 'md' },
+          { id: 'calendar', visible: true, size: 'md' },
+          { id: 'upcoming-dates', visible: true, size: 'md' },
+          { id: 'recent', visible: true, size: 'md' },
+          { id: 'quick-access', visible: true, size: 'md' },
+          { id: 'ai', visible: true, size: 'md' },
+        ],
+        hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
+      },
     })
     expect(result.data.setup).toEqual({ completed: true, answers: null })
   })
@@ -102,8 +121,27 @@ describe('validateBackup', () => {
     expect(result.data.preferences).toEqual({
       theme: 'dark',
       font: 'system',
+      accent: 'blue',
       sidebarCollapsed: false,
       aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
+      dashboard: {
+        widgets: [
+          { id: 'overview', visible: true, size: 'wide' },
+          { id: 'tasks', visible: true, size: 'md' },
+          { id: 'routines', visible: true, size: 'md' },
+          { id: 'agenda', visible: true, size: 'md' },
+          { id: 'goals', visible: true, size: 'md' },
+          { id: 'progress', visible: true, size: 'md' },
+          { id: 'activity-chart', visible: true, size: 'md' },
+          { id: 'spaces-chart', visible: true, size: 'md' },
+          { id: 'calendar', visible: true, size: 'md' },
+          { id: 'upcoming-dates', visible: true, size: 'md' },
+          { id: 'recent', visible: true, size: 'md' },
+          { id: 'quick-access', visible: true, size: 'md' },
+          { id: 'ai', visible: true, size: 'md' },
+        ],
+        hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
+      },
     })
     expect(JSON.stringify(result)).not.toContain('sk-secret')
     expect(JSON.stringify(result)).not.toContain('aiKeyConfigured')
@@ -191,7 +229,7 @@ describe('validateBackup', () => {
       color: '#6d7fa8', positionX: 100, zoom: 2, overlay: 'dark', ratio: 'wide',
     })
     expect(result.data.pages[0].properties).toEqual([{ id: 'prop_1', key: 'Data', value: '' }])
-    expect(result.data.preferences.theme).toBe('dark')
+    expect(result.data.preferences.theme).toBe('obsidian')
     expect(result.data.preferences.aiPermissions.readData).toBe(true)
   })
 })

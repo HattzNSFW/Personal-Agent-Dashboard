@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Download, RotateCcw, Sparkles, Upload } from 'lucide-react'
-import type { BackupFile, FontName, ThemeName } from '../../types/domain'
+import type { AccentColor, BackupFile, FontName, ThemeName } from '../../types/domain'
 import { Button } from '../../components/ui/Button'
 import { Toggle } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
@@ -8,12 +8,23 @@ import { downloadBackup, readBackupFile } from '../../lib/backup'
 import { useWorkspace } from '../../state/context'
 
 const THEMES: Array<{ id: ThemeName; label: string; description: string }> = [
+  { id: 'obsidian', label: 'Obsidian', description: 'Dark luxury, contraste refinado' },
   { id: 'dark', label: 'Dark', description: 'Escuro equilibrado' },
-  { id: 'light', label: 'Light', description: 'Claro e limpo' },
   { id: 'midnight', label: 'Midnight', description: 'Azul profundo' },
+  { id: 'light', label: 'Light', description: 'Claro e limpo' },
   { id: 'pearl', label: 'Pearl', description: 'Quente e suave' },
   { id: 'lavender', label: 'Lavender', description: 'Violeta discreto' },
   { id: 'sage', label: 'Sage', description: 'Verde sereno' },
+]
+
+const ACCENTS: Array<{ id: AccentColor; label: string; color: string }> = [
+  { id: 'blue', label: 'Azul', color: '#8fa8ff' },
+  { id: 'silver', label: 'Prata', color: '#b8c0cc' },
+  { id: 'violet', label: 'Violeta', color: '#a89bff' },
+  { id: 'emerald', label: 'Esmeralda', color: '#7ccba0' },
+  { id: 'amber', label: 'Âmbar', color: '#e0b15e' },
+  { id: 'rose', label: 'Rosé', color: '#e79ab0' },
+  { id: 'cyan', label: 'Ciano', color: '#76c7d6' },
 ]
 
 const FONTS: Array<{ id: FontName; label: string; description: string }> = [
@@ -84,6 +95,25 @@ export function SettingsView() {
               <small>{theme.description}</small>
             </button>
           ))}
+        </div>
+        <div className="settings__subsection">
+          <h3>Cor de destaque</h3>
+          <p>Personalize o accent do sistema sem perder consistência.</p>
+          <div className="accent-grid">
+            {ACCENTS.map((accent) => (
+              <button
+                key={accent.id}
+                type="button"
+                className={`accent-swatch ${preferences.accent === accent.id ? 'is-active' : ''}`}
+                onClick={() => actions.updatePreferences({ accent: accent.id })}
+                aria-label={`Accent ${accent.label}`}
+                title={accent.label}
+              >
+                <span style={{ background: accent.color }} />
+                <small>{accent.label}</small>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="settings__subsection">
           <h3>Fonte</h3>

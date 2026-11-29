@@ -1,6 +1,6 @@
 import type {
-  BackupFile, BannerConfig, BannerOverlay, BannerRatio, Block, BlockType, CalloutTone,
-  DetailLevel, FontName, ID, Page, PageProperty, Preferences, RecurrenceKind, RecurringTask,
+  AccentColor, BackupFile, BannerConfig, BannerOverlay, BannerRatio, Block, BlockType, CalloutTone,
+  DashboardWidgetId, DetailLevel, FontName, ID, Page, PageProperty, Preferences, RecurrenceKind, RecurringTask,
   RoutinesData, SetupState, ThemeName,
 } from '../types/domain'
 import { normalizeAgentChat, normalizeAgentMemory } from './memory'
@@ -10,8 +10,17 @@ import { DEFAULT_DETAIL, DETAIL_LEVELS } from './setup'
 
 type UnknownRecord = Record<string, unknown>
 
-const THEMES = new Set<ThemeName>(['dark', 'light', 'midnight', 'pearl', 'lavender', 'sage'])
+const THEMES = new Set<ThemeName>(['dark', 'light', 'midnight', 'pearl', 'lavender', 'sage', 'obsidian'])
 const FONTS = new Set<FontName>(['system', 'inter', 'manrope', 'dm-sans', 'serif'])
+const ACCENTS = new Set<AccentColor>(['blue', 'silver', 'violet', 'emerald', 'amber', 'rose', 'cyan'])
+const DEFAULT_DASHBOARD_WIDGETS: Array<{ id: DashboardWidgetId; size: 'sm' | 'md' | 'wide' }> = [
+  { id: 'overview', size: 'wide' }, { id: 'tasks', size: 'md' }, { id: 'routines', size: 'md' },
+  { id: 'agenda', size: 'md' }, { id: 'goals', size: 'md' }, { id: 'progress', size: 'md' },
+  { id: 'activity-chart', size: 'md' }, { id: 'spaces-chart', size: 'md' }, { id: 'calendar', size: 'md' },
+  { id: 'upcoming-dates', size: 'md' }, { id: 'recent', size: 'md' }, { id: 'quick-access', size: 'md' }, { id: 'ai', size: 'md' },
+]
+const DASHBOARD_WIDGET_IDS = new Set<DashboardWidgetId>(DEFAULT_DASHBOARD_WIDGETS.map((widget) => widget.id))
+const WIDGET_SIZES = new Set(['sm', 'md', 'wide'] as const)
 const BLOCK_TYPES = new Set<BlockType>([
   'paragraph', 'heading', 'subheading', 'bulleted', 'numbered', 'todo', 'divider',
   'callout', 'image', 'file', 'link', 'table', 'quote', 'code', 'chart', 'calendar',
@@ -36,10 +45,15 @@ const DEFAULT_BANNER: BannerConfig = {
 }
 
 const DEFAULT_PREFERENCES: Preferences = {
-  theme: 'dark',
+  theme: 'obsidian',
   font: 'system',
+  accent: 'blue',
   sidebarCollapsed: false,
   aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
+  dashboard: {
+    widgets: DEFAULT_DASHBOARD_WIDGETS.map((widget) => ({ ...widget, visible: true })),
+    hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
+  },
 }
 
 const DEFAULT_SETUP: SetupState = { completed: false, answers: null }
@@ -219,12 +233,40 @@ function normalizeAssets(value: unknown): BackupFile['data']['assets'] {
   })
 }
 
+function normalizeDashboardLayout(value: unknown): Preferences['dashboard'] {
+  const widgetsRaw = isRecord(value) && Array.isArray(value.widgets) ? value.widgets : []
+  const byId = new Map<DashboardWidgetId, { visible: boolean; size: 'sm' | 'md' | 'wide' }>()
+  for (const raw of widgetsRaw) {
+    if (!isRecord(raw) || typeof raw.id !== 'string') continue
+    if (!DASHBOARD_WIDGET_IDS.has(raw.id as DashboardWidgetId)) continue
+    const size = typeof raw.size === 'string' && WIDGET_SIZES.has(raw.size as 'sm' | 'md' | 'wide') ? raw.size as 'sm' | 'md' | 'wide' : 'md'
+    byId.set(raw.id as DashboardWidgetId, { visible: optionalBoolean(raw.visible, true), size })
+  }
+  const heroRaw = isRecord(value) && isRecord(value.hero) ? value.hero : {}
+  return {
+    widgets: DEFAULT_DASHBOARD_WIDGETS.map((widget) => {
+      const found = byId.get(widget.id)
+      return { id: widget.id, visible: found?.visible ?? true, size: found?.size ?? widget.size }
+    }),
+    hero: {
+      enabled: optionalBoolean(heroRaw.enabled, true),
+      title: optionalString(heroRaw.title).slice(0, 120),
+      subtitle: optionalString(heroRaw.subtitle).slice(0, 200),
+      imageId: typeof heroRaw.imageId === 'string' && heroRaw.imageId ? heroRaw.imageId : null,
+      imageKind: heroRaw.imageKind === 'gallery' || heroRaw.imageKind === 'asset' ? heroRaw.imageKind : null,
+      overlay: enumValue(heroRaw.overlay, BANNER_OVERLAYS, 'dark'),
+      overlayIntensity: optionalNumber(heroRaw.overlayIntensity, 45, 0, 100),
+    },
+  }
+}
+
 function normalizePreferences(value: unknown): Preferences {
   if (!isRecord(value)) throw new Error('Preferências ausentes no backup.')
   const permissions = isRecord(value.aiPermissions) ? value.aiPermissions : {}
   return {
     theme: enumValue(value.theme, THEMES, DEFAULT_PREFERENCES.theme),
     font: enumValue(value.font, FONTS, DEFAULT_PREFERENCES.font),
+    accent: enumValue(value.accent, ACCENTS, DEFAULT_PREFERENCES.accent),
     sidebarCollapsed: optionalBoolean(value.sidebarCollapsed),
     // Backups antigos podem conter chave/endpoint/modelo; nada disso é restaurado.
     aiPermissions: {
@@ -233,6 +275,7 @@ function normalizePreferences(value: unknown): Preferences {
       writeData: optionalBoolean(permissions.writeData, DEFAULT_PREFERENCES.aiPermissions.writeData),
       destructive: optionalBoolean(permissions.destructive, DEFAULT_PREFERENCES.aiPermissions.destructive),
     },
+    dashboard: normalizeDashboardLayout(value.dashboard),
   }
 }
 

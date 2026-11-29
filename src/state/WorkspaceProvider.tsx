@@ -136,12 +136,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement
     root.dataset.theme = state.preferences.theme
     root.dataset.font = state.preferences.font ?? 'system'
+    root.dataset.accent = state.preferences.accent ?? 'blue'
     const frame = window.requestAnimationFrame(() => {
       const color = getComputedStyle(root).getPropertyValue('--bg').trim()
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [state.preferences.theme, state.preferences.font])
+  }, [state.preferences.theme, state.preferences.font, state.preferences.accent])
 
   const completeSetup = useCallback((answers: SetupAnswers | null, plan: WorkspacePlanItem[]) => {
     const { pages, blocks } = materializePlan(plan, answers?.detail ?? DEFAULT_DETAIL)

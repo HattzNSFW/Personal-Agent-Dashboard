@@ -2,8 +2,47 @@ export type ID = string
 
 export type DetailLevel = 1 | 2 | 3 | 4 | 5
 
-export type ThemeName = 'dark' | 'light' | 'midnight' | 'pearl' | 'lavender' | 'sage'
+export type ThemeName = 'dark' | 'light' | 'midnight' | 'pearl' | 'lavender' | 'sage' | 'obsidian'
 export type FontName = 'system' | 'inter' | 'manrope' | 'dm-sans' | 'serif'
+export type AccentColor = 'blue' | 'silver' | 'violet' | 'emerald' | 'amber' | 'rose' | 'cyan'
+
+export type DashboardWidgetId =
+  | 'overview'
+  | 'tasks'
+  | 'routines'
+  | 'agenda'
+  | 'goals'
+  | 'progress'
+  | 'activity-chart'
+  | 'spaces-chart'
+  | 'calendar'
+  | 'upcoming-dates'
+  | 'recent'
+  | 'quick-access'
+  | 'ai'
+
+export type DashboardWidgetSize = 'sm' | 'md' | 'wide'
+
+export interface DashboardWidgetConfig {
+  id: DashboardWidgetId
+  visible: boolean
+  size: DashboardWidgetSize
+}
+
+export interface DashboardHeroConfig {
+  enabled: boolean
+  title: string
+  subtitle: string
+  imageId: string | null
+  imageKind: 'gallery' | 'asset' | null
+  overlay: BannerOverlay
+  overlayIntensity: number
+}
+
+export interface DashboardLayout {
+  widgets: DashboardWidgetConfig[]
+  hero: DashboardHeroConfig
+}
 
 /** 1 = padrão, 3 = mais alta. */
 export type Priority = 1 | 2 | 3
@@ -215,6 +254,7 @@ export interface AssetMeta {
 export interface Preferences {
   theme: ThemeName
   font: FontName
+  accent: AccentColor
   sidebarCollapsed: boolean
   aiPermissions: {
     readData: boolean
@@ -222,6 +262,7 @@ export interface Preferences {
     writeData: boolean
     destructive: boolean
   }
+  dashboard: DashboardLayout
 }
 
 export interface SetupAnswers {

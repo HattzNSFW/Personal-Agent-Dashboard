@@ -1,13 +1,16 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
-  ArrowRight, CalendarCheck2, CalendarClock, CheckCircle2, Clock3, Compass, LayoutGrid, ListTodo,
-  Plus, Sparkles, Star, Target,
+  ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CalendarClock, CheckCircle2, Clock3, Compass, LayoutGrid, ListTodo,
+  Plus, RotateCcw, Settings2, Sparkles, Star, Target,
 } from 'lucide-react'
-import type { Block, Page } from '../../types/domain'
-import { Button } from '../../components/ui/Button'
-import { EmptyState } from '../../components/ui/Controls'
+import type { Block, DashboardWidgetId, Page } from '../../types/domain'
+import { Button, IconButton } from '../../components/ui/Button'
+import { EmptyState, Toggle } from '../../components/ui/Controls'
 import { AutoChart, DonutChart, MiniCalendar } from '../../components/charts/Charts'
 import { useWorkspace } from '../../state/context'
+import { useAssetUrl } from '../../hooks/useAssetUrl'
+import { DEFAULT_DASHBOARD_LAYOUT } from '../../data/repository'
+import { GALLERY } from '../../lib/gallery'
 import { countedBlocks, collectEvents, taskSeries, writtenPages } from '../../lib/analytics'
 import { freeSlots, formatSlots, sortAgenda } from '../../lib/schedule'
 import { workWindow } from '../../lib/memory'
@@ -15,6 +18,22 @@ import { comparePriority, PRIORITY_LABELS, priorityOf } from '../../lib/priority
 import { dueTasks, formatRecurrence, isTaskDone, routineSummary, todayKey } from '../../lib/routines'
 import { formatRelative, formatToday, greetingForHour } from '../../lib/date'
 import type { View } from '../../components/layout/Sidebar'
+
+const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
+  overview: 'Visão geral',
+  tasks: 'Tarefas pendentes',
+  routines: 'Rotinas de hoje',
+  agenda: 'Agenda de hoje',
+  goals: 'Objetivos',
+  progress: 'Progresso',
+  'activity-chart': 'Atividade (7 dias)',
+  'spaces-chart': 'Blocos por espaço',
+  calendar: 'Calendário',
+  'upcoming-dates': 'Próximas datas',
+  recent: 'Atividade recente',
+  'quick-access': 'Acesso rápido',
+  ai: 'Personal AI',
+}
 
 interface DashboardProps {
   onNavigate: (view: View) => void
@@ -86,181 +105,174 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
   const recent = [...pages].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
   const quickAccess = pages.filter((page) => page.favorite).slice(0, 4)
   const generalQuick = quickAccess.length ? quickAccess : pages.slice(0, 4)
+  const [customizing, setCustomizing] = useState(false)
+  const layout = state.preferences.dashboard ?? DEFAULT_DASHBOARD_LAYOUT
+  const heroAssetUrl = useAssetUrl(layout.hero.imageKind === 'asset' ? layout.hero.imageId : null)
+  const heroGallerySrc = layout.hero.imageKind === 'gallery' ? GALLERY.find((item) => item.id === layout.hero.imageId)?.src ?? null : null
+  const heroImageSrc = heroAssetUrl ?? heroGallerySrc
 
-  return (
-    <div className="content-inner dashboard">
-      <header className="dashboard__hero">
-        <div>
-          <span className="eyebrow">{formatToday()}</span>
-          <h1>{greetingForHour(new Date().getHours())}.</h1>
-          <p>
-            {pages.length === 0
-              ? 'Nenhum espaço com conteúdo escrito ainda. Crie uma página e comece a escrever.'
-              : `Você tem ${pending.length} ${pending.length === 1 ? 'item pendente' : 'itens pendentes'} em ${pages.length} ${pages.length === 1 ? 'espaço escrito' : 'espaços escritos'}.`}
-          </p>
-        </div>
-        <Button variant="primary" icon={<Plus size={16} />} onClick={() => {
-          const id = actions.createPage()
-          onNavigate({ kind: 'page', id })
-        }}>
-          Nova página
-        </Button>
-      </header>
+  const updateLayout = (widgets: typeof layout.widgets) => {
+    actions.updatePreferences({ dashboard: { ...layout, widgets } })
+  }
 
-      <div className="widget-grid">
-        <section className="widget widget--wide">
-          <div className="widget__head">
-            <span className="widget__icon"><Compass size={17} /></span>
-            <h2>Visão geral</h2>
-          </div>
-          <div className="stat-row">
-            <Stat label="Páginas" value={pages.length} />
-            <Stat label="Blocos" value={realBlocks.length} />
-            <Stat label="Tarefas pendentes" value={pending.length} />
-            <Stat label="Favoritos" value={pages.filter((page) => page.favorite).length} />
-          </div>
-          {exampleCount > 0 && (
-            <p className="widget__note">
-              {exampleCount} {exampleCount === 1 ? 'bloco de exemplo está visível nas páginas, mas só conta' : 'blocos de exemplo estão visíveis nas páginas, mas só contam'} quando você edita cada um.
-            </p>
-          )}
-        </section>
+  const toggleWidget = (id: DashboardWidgetId) => {
+    updateLayout(layout.widgets.map((widget) => widget.id === id ? { ...widget, visible: !widget.visible } : widget))
+  }
 
-        <section className="widget">
-          <div className="widget__head">
-            <span className="widget__icon"><ListTodo size={17} /></span>
-            <h2>Tarefas pendentes</h2>
-            <small>{pending.length}</small>
-          </div>
-          {pending.length ? (
-            <ul className="task-list">
-              {pending.slice(0, 5).map((entry) => (
-                <li key={entry.block.id}>
-                  <button
-                    type="button"
-                    className="task-list__check"
-                    aria-label={`Concluir ${entry.block.text}`}
-                    onClick={() => actions.completeTask(entry.block.id)}
-                  />
-                  <span
-                    className={`task-list__priority task-list__priority--${priorityOf(entry.block)}`}
-                    title={`Prioridade ${PRIORITY_LABELS[priorityOf(entry.block)]}`}
-                  >
-                    {priorityOf(entry.block)}
-                  </span>
-                  <button type="button" className="task-list__text" onClick={() => onNavigate({ kind: 'page', id: entry.page.id })}>
-                    <span>{entry.block.text || 'Sem descrição'}</span>
-                    <small>{entry.page.icon} {entry.page.title}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState compact icon={<CheckCircle2 size={20} />} title="Tudo em dia" description="Adicione blocos de checklist em uma página para acompanhar tarefas por aqui." />
-          )}
-        </section>
+  const moveWidget = (id: DashboardWidgetId, direction: 'up' | 'down') => {
+    const index = layout.widgets.findIndex((widget) => widget.id === id)
+    const swap = direction === 'up' ? index - 1 : index + 1
+    if (index < 0 || swap < 0 || swap >= layout.widgets.length) return
+    const next = [...layout.widgets]
+    const [item] = next.splice(index, 1)
+    next.splice(swap, 0, item)
+    updateLayout(next)
+  }
 
-        <section className="widget">
-          <div className="widget__head">
-            <span className="widget__icon"><CalendarCheck2 size={17} /></span>
-            <h2>Rotinas de hoje</h2>
-            <small>{routineInfo.done}/{routineInfo.due}</small>
-          </div>
-          {todayRoutines.length ? (
-            <>
-              <ul className="routine-list routine-list--compact">
-                {todayRoutines.slice(0, 4).map((task) => {
-                  const done = isTaskDone(task, routines.history, routineKey)
+  const restoreLayout = () => actions.updatePreferences({ dashboard: DEFAULT_DASHBOARD_LAYOUT })
+
+  const cycleSize = (id: DashboardWidgetId) => {
+    const order: Array<'sm' | 'md' | 'wide'> = ['sm', 'md', 'wide']
+    updateLayout(layout.widgets.map((widget) => {
+      if (widget.id !== id) return widget
+      const nextSize = order[(order.indexOf(widget.size) + 1) % order.length]
+      return { ...widget, size: nextSize }
+    }))
+  }
+
+  const updateHero = (patch: Partial<typeof layout.hero>) => {
+    actions.updatePreferences({ dashboard: { ...layout, hero: { ...layout.hero, ...patch } } })
+  }
+
+  const isVisible = (id: DashboardWidgetId) => {
+    if (id === 'progress' && !(showMetric('Progresso de hábitos') || showMetric('Tarefas concluídas'))) return false
+    if ((id === 'activity-chart' || id === 'recent') && !showMetric('Atividade recente')) return false
+    return layout.widgets.find((widget) => widget.id === id)?.visible ?? true
+  }
+
+  const renderWidget = (id: DashboardWidgetId) => {
+    const size = layout.widgets.find((w) => w.id === id)?.size ?? 'md'
+    const sizeClass = `widget--${size}`
+    switch (id) {
+      case 'overview':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head">
+              <span className="widget__icon"><Compass size={17} /></span>
+              <h2>Visão geral</h2>
+            </div>
+            <div className="stat-row">
+              <Stat label="Páginas" value={pages.length} />
+              <Stat label="Blocos" value={realBlocks.length} />
+              <Stat label="Tarefas pendentes" value={pending.length} />
+              <Stat label="Favoritos" value={pages.filter((page) => page.favorite).length} />
+            </div>
+            {exampleCount > 0 && (
+              <p className="widget__note">
+                {exampleCount} {exampleCount === 1 ? 'bloco de exemplo está visível nas páginas, mas só conta' : 'blocos de exemplo estão visíveis nas páginas, mas só contam'} quando você edita cada um.
+              </p>
+            )}
+          </section>
+        )
+      case 'tasks':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head">
+              <span className="widget__icon"><ListTodo size={17} /></span>
+              <h2>Tarefas pendentes</h2>
+              <small>{pending.length}</small>
+            </div>
+            {pending.length ? (
+              <ul className="task-list">
+                {pending.slice(0, 5).map((entry) => (
+                  <li key={entry.block.id}>
+                    <button type="button" className="task-list__check" aria-label={`Concluir ${entry.block.text}`} onClick={() => actions.completeTask(entry.block.id)} />
+                    <span className={`task-list__priority task-list__priority--${priorityOf(entry.block)}`} title={`Prioridade ${PRIORITY_LABELS[priorityOf(entry.block)]}`}>{priorityOf(entry.block)}</span>
+                    <button type="button" className="task-list__text" onClick={() => onNavigate({ kind: 'page', id: entry.page.id })}>
+                      <span>{entry.block.text || 'Sem descrição'}</span>
+                      <small>{entry.page.icon} {entry.page.title}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState compact icon={<CheckCircle2 size={20} />} title="Tudo em dia" description="Adicione blocos de checklist em uma página para acompanhar tarefas por aqui." />
+            )}
+          </section>
+        )
+      case 'routines':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head">
+              <span className="widget__icon"><CalendarCheck2 size={17} /></span>
+              <h2>Rotinas de hoje</h2>
+              <small>{routineInfo.done}/{routineInfo.due}</small>
+            </div>
+            {todayRoutines.length ? (
+              <>
+                <ul className="routine-list routine-list--compact">
+                  {todayRoutines.slice(0, 4).map((task) => {
+                    const done = isTaskDone(task, routines.history, routineKey)
+                    return (
+                      <li key={task.id} className={`routine-row routine-row--compact ${done ? 'is-done' : ''}`}>
+                        <button type="button" className="routine-check" aria-label={done ? `Desmarcar ${task.text}` : `Concluir ${task.text}`} aria-pressed={done} onClick={() => actions.toggleRoutineDone(task.id)}>
+                          {done && <CheckCircle2 size={14} />}
+                        </button>
+                        <div className="routine-row__body">
+                          <strong>{task.text}</strong>
+                          <small>{formatRecurrence(task)}</small>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <button type="button" className="text-action" onClick={() => onNavigate({ kind: 'routines' })}>Abrir rotinas <ArrowRight size={14} /></button>
+              </>
+            ) : (
+              <EmptyState compact icon={<CalendarCheck2 size={20} />} title="Sem rotinas para hoje" description="Crie tarefas recorrentes na área de Rotinas." />
+            )}
+          </section>
+        )
+      case 'agenda':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head">
+              <span className="widget__icon"><CalendarClock size={17} /></span>
+              <h2>Agenda de hoje</h2>
+              <small>{todayAgenda.length}</small>
+            </div>
+            {todayAgenda.length ? (
+              <ul className="agenda-widget__list">
+                {todayAgenda.slice(0, 4).map((entry) => {
+                  const linkedPage = state.pages.find((item) => item.id === entry.pageId)
                   return (
-                    <li key={task.id} className={`routine-row routine-row--compact ${done ? 'is-done' : ''}`}>
-                      <button
-                        type="button"
-                        className="routine-check"
-                        aria-label={done ? `Desmarcar ${task.text}` : `Concluir ${task.text}`}
-                        aria-pressed={done}
-                        onClick={() => actions.toggleRoutineDone(task.id)}
-                      >
-                        {done && <CheckCircle2 size={14} />}
-                      </button>
-                      <div className="routine-row__body">
-                        <strong>{task.text}</strong>
-                        <small>{formatRecurrence(task)}</small>
+                    <li key={entry.id}>
+                      <div className="agenda-widget__time"><strong>{entry.start}</strong><span>{entry.end}</span></div>
+                      <div className="agenda-widget__body">
+                        <strong>{entry.title}</strong>
+                        <small>{linkedPage ? `${linkedPage.icon} ${linkedPage.title}` : 'Sem espaço associado'}</small>
                       </div>
                     </li>
                   )
                 })}
               </ul>
-              <button type="button" className="text-action" onClick={() => onNavigate({ kind: 'routines' })}>
-                Abrir rotinas <ArrowRight size={14} />
-              </button>
-            </>
-          ) : (
-            <EmptyState
-              compact
-              icon={<CalendarCheck2 size={20} />}
-              title="Sem rotinas para hoje"
-              description="Crie tarefas recorrentes na área de Rotinas."
-            />
-          )}
-        </section>
-
-        <section className="widget">
-          <div className="widget__head">
-            <span className="widget__icon"><CalendarClock size={17} /></span>
-            <h2>Agenda de hoje</h2>
-            <small>{todayAgenda.length}</small>
-          </div>
-          {todayAgenda.length ? (
-            <ul className="agenda-widget__list">
-              {todayAgenda.slice(0, 4).map((entry) => {
-                const page = state.pages.find((item) => item.id === entry.pageId)
-                return (
-                  <li key={entry.id}>
-                    <div className="agenda-widget__time">
-                      <strong>{entry.start}</strong>
-                      <span>{entry.end}</span>
-                    </div>
-                    <div className="agenda-widget__body">
-                      <strong>{entry.title}</strong>
-                      <small>{page ? `${page.icon} ${page.title}` : 'Sem espaço associado'}</small>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <EmptyState
-              compact
-              icon={<CalendarClock size={20} />}
-              title="Sem compromissos hoje"
-              description={`Horários livres: ${formatSlots(freeToday) || 'nenhum horário disponível na janela padrão'}.`}
-            />
-          )}
-          <button type="button" className="text-action" onClick={() => onNavigate({ kind: 'agenda' })}>
-            Abrir agenda <ArrowRight size={14} />
-          </button>
-        </section>
-
-        <section className="widget">
-          <div className="widget__head">
-            <span className="widget__icon"><Target size={17} /></span>
-            <h2>Objetivos</h2>
-          </div>
-          {goals.length ? (
-            <ul className="chip-list">
-              {goals.map((goal) => <li key={goal}>{goal}</li>)}
-            </ul>
-          ) : (
-            <EmptyState compact icon={<Target size={20} />} title="Nenhum objetivo registrado" description="Seus objetivos aparecem aqui quando você os define no Personal Setup." />
-          )}
-        </section>
-
-        {(showMetric('Progresso de hábitos') || showMetric('Tarefas concluídas')) && (
-          <section className="widget">
-            <div className="widget__head">
-              <span className="widget__icon"><CheckCircle2 size={17} /></span>
-              <h2>Progresso</h2>
-            </div>
+            ) : (
+              <EmptyState compact icon={<CalendarClock size={20} />} title="Sem compromissos hoje" description={`Horários livres: ${formatSlots(freeToday) || 'nenhum horário disponível na janela padrão'}.`} />
+            )}
+            <button type="button" className="text-action" onClick={() => onNavigate({ kind: 'agenda' })}>Abrir agenda <ArrowRight size={14} /></button>
+          </section>
+        )
+      case 'goals':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><Target size={17} /></span><h2>Objetivos</h2></div>
+            {goals.length ? <ul className="chip-list">{goals.map((goal) => <li key={goal}>{goal}</li>)}</ul> : <EmptyState compact icon={<Target size={20} />} title="Nenhum objetivo registrado" description="Seus objetivos aparecem aqui quando você os define no Personal Setup." />}
+          </section>
+        )
+      case 'progress':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><CheckCircle2 size={17} /></span><h2>Progresso</h2></div>
             {tasks.length ? (
               <div className="progress-body">
                 <DonutChart data={taskSeries(realBlocks)} center={`${progress}%`} />
@@ -270,120 +282,219 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
                   <p className="widget__note">{completed} de {tasks.length} itens concluídos em todas as páginas.</p>
                 </div>
               </div>
-            ) : (
-              <EmptyState compact icon={<CheckCircle2 size={20} />} title="Sem dados ainda" description="O progresso é calculado a partir dos seus checklists." />
-            )}
+            ) : <EmptyState compact icon={<CheckCircle2 size={20} />} title="Sem dados ainda" description="O progresso é calculado a partir dos seus checklists." />}
           </section>
-        )}
-
-        {showMetric('Atividade recente') && (
-          <section className="widget">
-            <div className="widget__head">
-              <span className="widget__icon"><Clock3 size={17} /></span>
-              <h2>Atividade (7 dias)</h2>
-            </div>
+        )
+      case 'activity-chart':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><Clock3 size={17} /></span><h2>Atividade (7 dias)</h2></div>
             <AutoChart kind="activity" rows={[]} pages={pages} blocks={realBlocks} />
           </section>
-        )}
-
-        <section className="widget">
-          <div className="widget__head">
-            <span className="widget__icon"><LayoutGrid size={17} /></span>
-            <h2>Blocos por espaço</h2>
-          </div>
-          <AutoChart kind="spaces" rows={[]} pages={pages} blocks={realBlocks} />
-        </section>
-
-        <section className="widget widget--calendar">
-          <div className="widget__head">
-            <span className="widget__icon"><CalendarClock size={17} /></span>
-            <h2>Calendário</h2>
-          </div>
-          <MiniCalendar events={events} />
-        </section>
-
-        <section className="widget">
-          <div className="widget__head">
-            <span className="widget__icon"><CalendarClock size={17} /></span>
-            <h2>Próximas datas</h2>
-          </div>
-          {commitments.length ? (
-            <ul className="date-list">
-              {commitments.map((entry, index) => (
-                <li key={`${entry.page.id}-${index}`}>
-                  <button type="button" onClick={() => onNavigate({ kind: 'page', id: entry.page.id })}>
-                    <strong>{entry.page.title}</strong>
-                    <small>{entry.label}: {entry.value}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState compact icon={<CalendarClock size={20} />} title="Nenhuma data cadastrada" description="Adicione uma propriedade “Prazo” com uma data em qualquer página." />
-          )}
-        </section>
-
-        {showMetric('Atividade recente') && (
-          <section className="widget">
-            <div className="widget__head">
-              <span className="widget__icon"><Clock3 size={17} /></span>
-              <h2>Atividade recente</h2>
-            </div>
-            {recent.length ? (
-              <ul className="recent-list">
-                {recent.map((page) => (
-                  <li key={page.id}>
-                    <button type="button" onClick={() => onNavigate({ kind: 'page', id: page.id })}>
-                      <span>{page.icon}</span>
-                      <strong>{page.title}</strong>
-                      <small>{formatRelative(page.updatedAt)}</small>
+        )
+      case 'spaces-chart':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><LayoutGrid size={17} /></span><h2>Blocos por espaço</h2></div>
+            <AutoChart kind="spaces" rows={[]} pages={pages} blocks={realBlocks} />
+          </section>
+        )
+      case 'calendar':
+        return (
+          <section key={id} className={`widget ${sizeClass} widget--calendar`}>
+            <div className="widget__head"><span className="widget__icon"><CalendarClock size={17} /></span><h2>Calendário</h2></div>
+            <MiniCalendar events={events} />
+          </section>
+        )
+      case 'upcoming-dates':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><CalendarClock size={17} /></span><h2>Próximas datas</h2></div>
+            {commitments.length ? (
+              <ul className="date-list">
+                {commitments.map((entry, index) => (
+                  <li key={`${entry.page.id}-${index}`}>
+                    <button type="button" onClick={() => onNavigate({ kind: 'page', id: entry.page.id })}>
+                      <strong>{entry.page.title}</strong>
+                      <small>{entry.label}: {entry.value}</small>
                     </button>
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="widget__note">Crie sua primeira página para ver atividade aqui.</p>
-            )}
+            ) : <EmptyState compact icon={<CalendarClock size={20} />} title="Nenhuma data cadastrada" description="Adicione uma propriedade “Prazo” com uma data em qualquer página." />}
           </section>
-        )}
+        )
+      case 'recent':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><Clock3 size={17} /></span><h2>Atividade recente</h2></div>
+            {recent.length ? (
+              <ul className="recent-list">
+                {recent.map((recentPage) => (
+                  <li key={recentPage.id}>
+                    <button type="button" onClick={() => onNavigate({ kind: 'page', id: recentPage.id })}>
+                      <span>{recentPage.icon}</span>
+                      <strong>{recentPage.title}</strong>
+                      <small>{formatRelative(recentPage.updatedAt)}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="widget__note">Crie sua primeira página para ver atividade aqui.</p>}
+          </section>
+        )
+      case 'quick-access':
+        return (
+          <section key={id} className={`widget ${sizeClass}`}>
+            <div className="widget__head"><span className="widget__icon"><LayoutGrid size={17} /></span><h2>Acesso rápido</h2></div>
+            {generalQuick.length ? (
+              <div className="quick-grid">
+                {generalQuick.map((quickPage) => (
+                  <button key={quickPage.id} type="button" onClick={() => onNavigate({ kind: 'page', id: quickPage.id })}>
+                    <span>{quickPage.icon}</span>
+                    <strong>{quickPage.title}</strong>
+                  </button>
+                ))}
+              </div>
+            ) : <EmptyState compact icon={<Star size={20} />} title="Sem atalhos" description="Favoritize páginas ou crie uma página para ter acesso rápido." />}
+          </section>
+        )
+      case 'ai':
+        return (
+          <section key={id} className={`widget ${sizeClass} widget--ai`}>
+            <div className="widget__head">
+              <span className="widget__icon"><Sparkles size={17} /></span>
+              <h2>Personal AI</h2>
+              <span className="badge">Ativa</span>
+            </div>
+            <p className="widget__note">O Personal AI transforma checklists de rotina concluídos em dados de gráfico e sugere remover tarefas cuja cópia já esteja em “Concluídas”. Nada é alterado sem sua confirmação.</p>
+            {state.aiSuggestions.length > 0 && (
+              <p className="widget__note">{state.aiSuggestions.length} {state.aiSuggestions.length === 1 ? 'sugestão pendente' : 'sugestões pendentes'} para revisar no painel.</p>
+            )}
+            <button type="button" className="text-action" onClick={onOpenAI}>Ver painel <ArrowRight size={14} /></button>
+          </section>
+        )
+      default:
+        return null
+    }
+  }
 
-        <section className="widget">
-          <div className="widget__head">
-            <span className="widget__icon"><LayoutGrid size={17} /></span>
-            <h2>Acesso rápido</h2>
+  return (
+    <div className="content-inner dashboard">
+      <header className={`dashboard__hero ${layout.hero.enabled && heroImageSrc ? 'dashboard__hero--image' : ''} ${!layout.hero.enabled ? 'dashboard__hero--compact' : ''}`}>
+        {layout.hero.enabled && heroImageSrc && (
+          <>
+            <div className="dashboard__hero-bg" style={{ backgroundImage: `url("${heroImageSrc}")` }} />
+            <div className={`dashboard__hero-overlay dashboard__hero-overlay--${layout.hero.overlay}`} style={{ opacity: layout.hero.overlay === 'none' ? 0 : layout.hero.overlayIntensity / 100 }} />
+          </>
+        )}
+        <div className="dashboard__hero-content">
+          <span className="eyebrow">{formatToday()}</span>
+          <h1>{layout.hero.title?.trim() || `${greetingForHour(new Date().getHours())}.`}</h1>
+          <p>
+            {layout.hero.subtitle?.trim() || (pages.length === 0
+              ? 'Nenhum espaço com conteúdo escrito ainda. Crie uma página e comece a escrever.'
+              : `Você tem ${pending.length} ${pending.length === 1 ? 'item pendente' : 'itens pendentes'} em ${pages.length} ${pages.length === 1 ? 'espaço escrito' : 'espaços escritos'}.`)}
+          </p>
+        </div>
+        <div className="dashboard__hero-actions">
+          <Button variant="secondary" icon={<Settings2 size={16} />} onClick={() => setCustomizing((value) => !value)}>
+            Personalizar
+          </Button>
+          <Button variant="primary" icon={<Plus size={16} />} onClick={() => {
+            const id = actions.createPage()
+            onNavigate({ kind: 'page', id })
+          }}>
+            Nova página
+          </Button>
+        </div>
+      </header>
+
+      {customizing && (
+        <section className="dashboard-customize" aria-label="Personalizar dashboard">
+          <div className="dashboard-customize__head">
+            <div>
+              <h2>Personalizar dashboard</h2>
+              <p>Configure hero, visibilidade, tamanho e ordem dos widgets. Salvo automaticamente.</p>
+            </div>
+            <Button variant="ghost" icon={<RotateCcw size={15} />} onClick={restoreLayout}>Restaurar padrão</Button>
           </div>
-          {generalQuick.length ? (
-            <div className="quick-grid">
-              {generalQuick.map((page) => (
-                <button key={page.id} type="button" onClick={() => onNavigate({ kind: 'page', id: page.id })}>
-                  <span>{page.icon}</span>
-                  <strong>{page.title}</strong>
-                </button>
+
+          <div className="dashboard-customize__section">
+            <h3>Hero</h3>
+            <div className="dashboard-customize__hero-grid">
+              <Toggle label="Mostrar hero" checked={layout.hero.enabled} onChange={(enabled) => updateHero({ enabled })} />
+              <label className="dashboard-customize__field">
+                <span>Título (opcional)</span>
+                <input value={layout.hero.title} onChange={(e) => updateHero({ title: e.target.value })} placeholder="Deixe vazio para usar a saudação" />
+              </label>
+              <label className="dashboard-customize__field">
+                <span>Subtítulo (opcional)</span>
+                <input value={layout.hero.subtitle} onChange={(e) => updateHero({ subtitle: e.target.value })} placeholder="Deixe vazio para usar o resumo padrão" />
+              </label>
+              <label className="dashboard-customize__field">
+                <span>Imagem de capa</span>
+                <select
+                  value={layout.hero.imageKind && layout.hero.imageId ? `${layout.hero.imageKind}:${layout.hero.imageId}` : ''}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    if (!value) { updateHero({ imageKind: null, imageId: null }); return }
+                    const [kind, id] = value.split(':') as ['gallery' | 'asset', string]
+                    updateHero({ imageKind: kind, imageId: id })
+                  }}
+                >
+                  <option value="">Sem imagem</option>
+                  <optgroup label="Galeria">
+                    {GALLERY.map((item) => <option key={item.id} value={`gallery:${item.id}`}>{item.name}</option>)}
+                  </optgroup>
+                  {state.assets.filter((a) => a.type.startsWith('image/')).length > 0 && (
+                    <optgroup label="Seus assets">
+                      {state.assets.filter((a) => a.type.startsWith('image/')).map((asset) => <option key={asset.id} value={`asset:${asset.id}`}>{asset.name}</option>)}
+                    </optgroup>
+                  )}
+                </select>
+              </label>
+              <label className="dashboard-customize__field">
+                <span>Overlay</span>
+                <select value={layout.hero.overlay} onChange={(e) => updateHero({ overlay: e.target.value as typeof layout.hero.overlay })}>
+                  <option value="dark">Escuro</option>
+                  <option value="light">Claro</option>
+                  <option value="none">Nenhum</option>
+                </select>
+              </label>
+              <label className="dashboard-customize__field">
+                <span>Intensidade do overlay ({layout.hero.overlayIntensity}%)</span>
+                <input type="range" min={0} max={100} value={layout.hero.overlayIntensity} onChange={(e) => updateHero({ overlayIntensity: Number(e.target.value) })} />
+              </label>
+            </div>
+          </div>
+
+          <div className="dashboard-customize__section">
+            <h3>Widgets</h3>
+            <div className="dashboard-customize__list">
+              {layout.widgets.map((widget, index) => (
+                <div key={widget.id} className="dashboard-customize__item">
+                  <Toggle
+                    label={WIDGET_LABELS[widget.id]}
+                    checked={widget.visible}
+                    onChange={() => toggleWidget(widget.id)}
+                  />
+                  <div className="dashboard-customize__actions">
+                    <button type="button" className="dashboard-customize__size" onClick={() => cycleSize(widget.id)} title="Alterar tamanho">
+                      {widget.size === 'sm' ? 'P' : widget.size === 'wide' ? 'G' : 'M'}
+                    </button>
+                    <IconButton label="Mover para cima" disabled={index === 0} onClick={() => moveWidget(widget.id, 'up')}><ArrowUp size={15} /></IconButton>
+                    <IconButton label="Mover para baixo" disabled={index === layout.widgets.length - 1} onClick={() => moveWidget(widget.id, 'down')}><ArrowDown size={15} /></IconButton>
+                  </div>
+                </div>
               ))}
             </div>
-          ) : (
-            <EmptyState compact icon={<Star size={20} />} title="Sem atalhos" description="Favoritize páginas ou crie uma página para ter acesso rápido." />
-          )}
-        </section>
-
-        <section className="widget widget--ai">
-          <div className="widget__head">
-            <span className="widget__icon"><Sparkles size={17} /></span>
-            <h2>Personal AI</h2>
-            <span className="badge">Ativa</span>
           </div>
-          <p className="widget__note">
-            O Personal AI transforma checklists de rotina concluídos em dados de gráfico e sugere remover tarefas cuja cópia já esteja em “Concluídas”. Nada é alterado sem sua confirmação.
-          </p>
-          {state.aiSuggestions.length > 0 && (
-            <p className="widget__note">
-              {state.aiSuggestions.length} {state.aiSuggestions.length === 1 ? 'sugestão pendente' : 'sugestões pendentes'} para revisar no painel.
-            </p>
-          )}
-          <button type="button" className="text-action" onClick={onOpenAI}>
-            Ver painel <ArrowRight size={14} />
-          </button>
         </section>
+      )}
+
+      <div className="widget-grid">
+        {layout.widgets.filter((w) => isVisible(w.id)).map((w) => renderWidget(w.id))}
       </div>
     </div>
   )

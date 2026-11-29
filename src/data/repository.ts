@@ -9,9 +9,37 @@ import {
 import { normalizeAgenda } from '../lib/schedule'
 import { inferExampleStatus } from '../lib/presets'
 
+export const DEFAULT_DASHBOARD_LAYOUT: Preferences['dashboard'] = {
+  widgets: [
+    { id: 'overview', visible: true, size: 'wide' },
+    { id: 'tasks', visible: true, size: 'md' },
+    { id: 'routines', visible: true, size: 'md' },
+    { id: 'agenda', visible: true, size: 'md' },
+    { id: 'goals', visible: true, size: 'md' },
+    { id: 'progress', visible: true, size: 'md' },
+    { id: 'activity-chart', visible: true, size: 'md' },
+    { id: 'spaces-chart', visible: true, size: 'md' },
+    { id: 'calendar', visible: true, size: 'md' },
+    { id: 'upcoming-dates', visible: true, size: 'md' },
+    { id: 'recent', visible: true, size: 'md' },
+    { id: 'quick-access', visible: true, size: 'md' },
+    { id: 'ai', visible: true, size: 'md' },
+  ],
+  hero: {
+    enabled: true,
+    title: '',
+    subtitle: '',
+    imageId: null,
+    imageKind: null,
+    overlay: 'dark',
+    overlayIntensity: 45,
+  },
+}
+
 export const DEFAULT_PREFERENCES: Preferences = {
-  theme: 'dark',
+  theme: 'obsidian',
   font: 'system',
+  accent: 'blue',
   sidebarCollapsed: false,
   aiPermissions: {
     readData: true,
@@ -19,6 +47,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
     writeData: true,
     destructive: true,
   },
+  dashboard: DEFAULT_DASHBOARD_LAYOUT,
 }
 
 /** Campos e segredos da versão antiga que não devem sobreviver à migração. */
@@ -27,15 +56,49 @@ const LEGACY_AI_KEYS = new Set([
 ])
 
 const FONTS = new Set<Preferences['font']>(['system', 'inter', 'manrope', 'dm-sans', 'serif'])
+const THEMES = new Set<Preferences['theme']>(['dark', 'light', 'midnight', 'pearl', 'lavender', 'sage', 'obsidian'])
+const ACCENTS = new Set<Preferences['accent']>(['blue', 'silver', 'violet', 'emerald', 'amber', 'rose', 'cyan'])
+const DASHBOARD_WIDGET_IDS = new Set(DEFAULT_DASHBOARD_LAYOUT.widgets.map((widget) => widget.id))
+const WIDGET_SIZES = new Set(['sm', 'md', 'wide'] as const)
+const HERO_OVERLAYS = new Set(['none', 'dark', 'light'] as const)
+
+function normalizeDashboardLayout(stored: Preferences['dashboard'] | undefined): Preferences['dashboard'] {
+  const byId = new Map((stored?.widgets ?? []).filter((widget) => DASHBOARD_WIDGET_IDS.has(widget.id)).map((widget) => [widget.id, widget]))
+  const rawHero = (stored as { hero?: Partial<Preferences['dashboard']['hero']> } | undefined)?.hero
+  return {
+    widgets: DEFAULT_DASHBOARD_LAYOUT.widgets.map((widget) => {
+      const found = byId.get(widget.id)
+      const size = found && WIDGET_SIZES.has(found.size as typeof widget.size) ? found.size : widget.size
+      return { id: widget.id, visible: found?.visible ?? widget.visible, size }
+    }),
+    hero: {
+      enabled: rawHero?.enabled ?? DEFAULT_DASHBOARD_LAYOUT.hero.enabled,
+      title: typeof rawHero?.title === 'string' ? rawHero.title.slice(0, 120) : DEFAULT_DASHBOARD_LAYOUT.hero.title,
+      subtitle: typeof rawHero?.subtitle === 'string' ? rawHero.subtitle.slice(0, 200) : DEFAULT_DASHBOARD_LAYOUT.hero.subtitle,
+      imageId: typeof rawHero?.imageId === 'string' && rawHero.imageId ? rawHero.imageId : null,
+      imageKind: rawHero?.imageKind === 'gallery' || rawHero?.imageKind === 'asset' ? rawHero.imageKind : null,
+      overlay: rawHero?.overlay && HERO_OVERLAYS.has(rawHero.overlay) ? rawHero.overlay : DEFAULT_DASHBOARD_LAYOUT.hero.overlay,
+      overlayIntensity: typeof rawHero?.overlayIntensity === 'number' ? Math.min(100, Math.max(0, Math.round(rawHero.overlayIntensity))) : DEFAULT_DASHBOARD_LAYOUT.hero.overlayIntensity,
+    },
+  }
+}
 
 function normalizeStoredPreferences(stored: Partial<Preferences> | undefined): Preferences {
-  if (!stored) return { ...DEFAULT_PREFERENCES, aiPermissions: { ...DEFAULT_PREFERENCES.aiPermissions } }
+  if (!stored) return {
+    ...DEFAULT_PREFERENCES,
+    aiPermissions: { ...DEFAULT_PREFERENCES.aiPermissions },
+    dashboard: normalizeDashboardLayout(undefined),
+  }
   const font = FONTS.has(stored.font as Preferences['font']) ? stored.font as Preferences['font'] : DEFAULT_PREFERENCES.font
+  const theme = THEMES.has(stored.theme as Preferences['theme']) ? stored.theme as Preferences['theme'] : DEFAULT_PREFERENCES.theme
+  const accent = ACCENTS.has(stored.accent as Preferences['accent']) ? stored.accent as Preferences['accent'] : DEFAULT_PREFERENCES.accent
   return {
-    theme: stored.theme ?? DEFAULT_PREFERENCES.theme,
+    theme,
     font,
+    accent,
     sidebarCollapsed: stored.sidebarCollapsed ?? DEFAULT_PREFERENCES.sidebarCollapsed,
     aiPermissions: { ...DEFAULT_PREFERENCES.aiPermissions, ...stored.aiPermissions },
+    dashboard: normalizeDashboardLayout(stored.dashboard),
   }
 }
 

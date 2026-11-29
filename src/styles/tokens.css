@@ -60,6 +60,34 @@
   --banner-default: #2c3446;
 }
 
+[data-theme='obsidian'] {
+  color-scheme: dark;
+  --bg: #090B0F;
+  --bg-soft: #0f1218;
+  --surface: #151920;
+  --surface-raised: #1b2029;
+  --surface-hover: #252B35;
+  --glass: rgba(21, 25, 32, 0.74);
+  --glass-strong: rgba(15, 18, 24, 0.92);
+  --border: rgba(168, 175, 188, 0.1);
+  --border-strong: rgba(168, 175, 188, 0.2);
+  --text: #edf0f5;
+  --text-secondary: #A8AFBC;
+  --text-tertiary: #737c8c;
+  --accent: #8fa8ff;
+  --accent-hover: #a7bcff;
+  --accent-contrast: #0b1020;
+  --accent-tint: rgba(143, 168, 255, 0.14);
+  --success: #73c69a;
+  --warning: #ddb06b;
+  --danger: #f08b8b;
+  --shadow-1: 0 2px 12px rgba(0, 0, 0, 0.34);
+  --shadow-2: 0 14px 40px rgba(0, 0, 0, 0.42);
+  --shadow-3: 0 30px 90px rgba(0, 0, 0, 0.56);
+  --overlay-base: rgba(4, 6, 10, 0.6);
+  --banner-default: #252B35;
+}
+
 [data-theme='light'] {
   color-scheme: light;
   --bg: #f4f5f7;
@@ -217,4 +245,53 @@
 
 :root[data-font='serif'] {
   --font-sans: 'Lora', Georgia, 'Times New Roman', serif;
+}
+
+:root[data-accent='blue'] {
+  --accent: #8fa8ff;
+  --accent-hover: #a7bcff;
+  --accent-contrast: #0b1020;
+  --accent-tint: rgba(143, 168, 255, 0.14);
+}
+
+:root[data-accent='silver'] {
+  --accent: #b8c0cc;
+  --accent-hover: #ccd3dd;
+  --accent-contrast: #12161c;
+  --accent-tint: rgba(184, 192, 204, 0.14);
+}
+
+:root[data-accent='violet'] {
+  --accent: #a89bff;
+  --accent-hover: #beb4ff;
+  --accent-contrast: #140f24;
+  --accent-tint: rgba(168, 155, 255, 0.14);
+}
+
+:root[data-accent='emerald'] {
+  --accent: #7ccba0;
+  --accent-hover: #98d9b5;
+  --accent-contrast: #0d1a14;
+  --accent-tint: rgba(124, 203, 160, 0.14);
+}
+
+:root[data-accent='amber'] {
+  --accent: #e0b15e;
+  --accent-hover: #ecc57d;
+  --accent-contrast: #1d1608;
+  --accent-tint: rgba(224, 177, 94, 0.14);
+}
+
+:root[data-accent='rose'] {
+  --accent: #e79ab0;
+  --accent-hover: #f0b2c3;
+  --accent-contrast: #1d1014;
+  --accent-tint: rgba(231, 154, 176, 0.14);
+}
+
+:root[data-accent='cyan'] {
+  --accent: #76c7d6;
+  --accent-hover: #95d6e2;
+  --accent-contrast: #0a171a;
+  --accent-tint: rgba(118, 199, 214, 0.14);
 }

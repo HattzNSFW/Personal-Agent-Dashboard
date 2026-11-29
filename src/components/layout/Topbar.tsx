@@ -4,7 +4,7 @@ import { IconButton } from '../ui/Button'
 import { useWorkspace } from '../../state/context'
 import type { View } from './Sidebar'
 
-const THEME_ORDER = ['dark', 'midnight', 'light', 'pearl', 'lavender', 'sage'] as const
+const THEME_ORDER = ['obsidian', 'dark', 'midnight', 'light', 'pearl', 'lavender', 'sage'] as const
 
 interface TopbarProps {
   view: View
