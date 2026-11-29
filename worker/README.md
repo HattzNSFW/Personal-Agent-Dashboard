@@ -14,7 +14,7 @@ A chave vai para o Worker como secret, nunca para o bundle do Pages.
 
 ## 2. Configurar o Worker
 
-O Worker `personal-os-ai` já está publicado na conta Cloudflare logada, em `https://personal-os-ai.kl-santdev.workers.dev`. Falta somente a chave:
+O Worker `personal-agent-dashboard-ai` já está publicado na conta Cloudflare logada, em `https://personal-agent-dashboard-ai.kl-santdev.workers.dev`. Falta somente a chave:
 
 ```powershell
 cd "C:\Users\Noir\Desktop\Personal Dashbord\worker"
@@ -33,11 +33,11 @@ Recomendado: descomente `ALLOWED_ORIGIN` em `wrangler.toml` com `https://hattzns
 
 ## 3. Apontar o front para o proxy
 
-No GitHub Actions, crie a variável de repositório `VITE_AI_PROXY_URL` com `https://personal-os-ai.kl-santdev.workers.dev/api/chat`. Para build local:
+No GitHub Actions, crie a variável de repositório `VITE_AI_PROXY_URL` com `https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat`. Para build local:
 
 ```powershell
 $env:VITE_BASE_PATH='/Personal-Agent-Dashboard/'
-$env:VITE_AI_PROXY_URL='https://personal-os-ai.kl-santdev.workers.dev/api/chat'
+$env:VITE_AI_PROXY_URL='https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat'
 npm run build
 ```
 

@@ -1,4 +1,4 @@
-name = "personal-os-ai"
+name = "personal-agent-dashboard-ai"
 main = "index.ts"
 compatibility_date = "2026-11-01"
 
