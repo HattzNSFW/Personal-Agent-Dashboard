@@ -1,4 +1,4 @@
-import { ChevronRight, MoonStar, Search, Sparkles, Star } from 'lucide-react'
+import { ChevronRight, MoonStar, Redo2, Sparkles, Star, Undo2 } from 'lucide-react'
 import type { Page } from '../../types/domain'
 import { IconButton } from '../ui/Button'
 import { useWorkspace } from '../../state/context'
@@ -11,12 +11,11 @@ interface TopbarProps {
   page: Page | null
   ancestors: Page[]
   onNavigate: (view: View) => void
-  onOpenCommand: () => void
   onOpenAI: () => void
 }
 
-export function Topbar({ view, page, ancestors, onNavigate, onOpenCommand, onOpenAI }: TopbarProps) {
-  const { state, actions } = useWorkspace()
+export function Topbar({ view, page, ancestors, onNavigate, onOpenAI }: TopbarProps) {
+  const { state, actions, canUndo, canRedo } = useWorkspace()
 
   const cycleTheme = () => {
     const index = THEME_ORDER.indexOf(state.preferences.theme)
@@ -53,11 +52,12 @@ export function Topbar({ view, page, ancestors, onNavigate, onOpenCommand, onOpe
       </div>
 
       <div className="topbar__right">
-        <button type="button" className="topbar__search" onClick={onOpenCommand}>
-          <Search size={15} />
-          <span>Buscar</span>
-          <kbd>⌘K</kbd>
-        </button>
+        <IconButton label="Desfazer" title="Desfazer (até 3 passos)" disabled={!canUndo} onClick={actions.undo}>
+          <Undo2 size={17} />
+        </IconButton>
+        <IconButton label="Refazer" title="Refazer" disabled={!canRedo} onClick={actions.redo}>
+          <Redo2 size={17} />
+        </IconButton>
         <IconButton label="Alternar tema" title={`Tema: ${state.preferences.theme}`} onClick={cycleTheme}>
           <MoonStar size={17} />
         </IconButton>

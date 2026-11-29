@@ -82,6 +82,34 @@ a {
   border: 0;
 }
 
+.content-inner,
+.page-view,
+.dashboard,
+.settings,
+.agenda-view,
+.routines-view {
+  animation: view-fade-in 280ms var(--ease-out);
+}
+
+@keyframes view-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+button,
+a,
+input,
+textarea,
+select,
+.icon-btn,
+.nav-item,
+.nav-row,
+.simple-row,
+.theme-card,
+.font-card {
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Download, RotateCcw, Sparkles, Upload } from 'lucide-react'
-import type { BackupFile, ThemeName } from '../../types/domain'
+import type { BackupFile, FontName, ThemeName } from '../../types/domain'
 import { Button } from '../../components/ui/Button'
 import { Toggle } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
@@ -14,6 +14,14 @@ const THEMES: Array<{ id: ThemeName; label: string; description: string }> = [
   { id: 'pearl', label: 'Pearl', description: 'Quente e suave' },
   { id: 'lavender', label: 'Lavender', description: 'Violeta discreto' },
   { id: 'sage', label: 'Sage', description: 'Verde sereno' },
+]
+
+const FONTS: Array<{ id: FontName; label: string; description: string }> = [
+  { id: 'system', label: 'Sistema', description: 'Padrão do seu dispositivo' },
+  { id: 'inter', label: 'Inter', description: 'Moderna e limpa' },
+  { id: 'manrope', label: 'Manrope', description: 'Suave e arredondada' },
+  { id: 'dm-sans', label: 'DM Sans', description: 'Geométrica e amigável' },
+  { id: 'serif', label: 'Lora', description: 'Serif elegante' },
 ]
 
 export function SettingsView() {
@@ -76,6 +84,24 @@ export function SettingsView() {
               <small>{theme.description}</small>
             </button>
           ))}
+        </div>
+        <div className="settings__subsection">
+          <h3>Fonte</h3>
+          <p>Escolha a tipografia do app.</p>
+          <div className="font-grid">
+            {FONTS.map((font) => (
+              <button
+                key={font.id}
+                type="button"
+                className={`font-card ${preferences.font === font.id ? 'is-active' : ''}`}
+                onClick={() => actions.updatePreferences({ font: font.id })}
+                data-font={font.id}
+              >
+                <strong>{font.label}</strong>
+                <small>{font.description}</small>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="settings__toggles">
           <Toggle

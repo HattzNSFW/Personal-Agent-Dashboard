@@ -11,6 +11,7 @@ import { inferExampleStatus } from '../lib/presets'
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'dark',
+  font: 'system',
   sidebarCollapsed: false,
   aiPermissions: {
     readData: true,
@@ -25,10 +26,14 @@ const LEGACY_AI_KEYS = new Set([
   'aiEndpoint', 'aiModel', 'aiExternalEnabled', 'aiKeyConfigured', 'apiKey', 'aiCredentials',
 ])
 
+const FONTS = new Set<Preferences['font']>(['system', 'inter', 'manrope', 'dm-sans', 'serif'])
+
 function normalizeStoredPreferences(stored: Partial<Preferences> | undefined): Preferences {
   if (!stored) return { ...DEFAULT_PREFERENCES, aiPermissions: { ...DEFAULT_PREFERENCES.aiPermissions } }
+  const font = FONTS.has(stored.font as Preferences['font']) ? stored.font as Preferences['font'] : DEFAULT_PREFERENCES.font
   return {
     theme: stored.theme ?? DEFAULT_PREFERENCES.theme,
+    font,
     sidebarCollapsed: stored.sidebarCollapsed ?? DEFAULT_PREFERENCES.sidebarCollapsed,
     aiPermissions: { ...DEFAULT_PREFERENCES.aiPermissions, ...stored.aiPermissions },
   }

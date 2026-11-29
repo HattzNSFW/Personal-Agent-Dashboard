@@ -60,17 +60,22 @@ export interface WorkspaceActions {
   setAgentMemory: (memory: AgentMemory) => void
   deleteBlock: (id: ID) => void
   nudgeBlock: (id: ID, direction: 'up' | 'down') => void
+  moveBlock: (id: ID, targetId: ID, position: 'before' | 'after') => void
   addAsset: (file: File, kind: 'image' | 'file') => Promise<AssetMeta>
   removeAsset: (id: ID) => void
   exportBackup: () => Promise<BackupFile>
   importBackup: (file: File) => Promise<void>
   notify: (message: string) => void
+  undo: () => void
+  redo: () => void
 }
 
 export interface WorkspaceContextValue {
   state: WorkspaceState
   actions: WorkspaceActions
   notice: string | null
+  canUndo: boolean
+  canRedo: boolean
 }
 
 export const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)

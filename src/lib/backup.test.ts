@@ -78,6 +78,7 @@ describe('validateBackup', () => {
     })
     expect(result.data.preferences).toEqual({
       theme: 'dark',
+      font: 'system',
       sidebarCollapsed: false,
       aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
     })
@@ -100,6 +101,7 @@ describe('validateBackup', () => {
     const result = validateBackup(data)
     expect(result.data.preferences).toEqual({
       theme: 'dark',
+      font: 'system',
       sidebarCollapsed: false,
       aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
     })

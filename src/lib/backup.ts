@@ -1,6 +1,6 @@
 import type {
   BackupFile, BannerConfig, BannerOverlay, BannerRatio, Block, BlockType, CalloutTone,
-  DetailLevel, ID, Page, PageProperty, Preferences, RecurrenceKind, RecurringTask,
+  DetailLevel, FontName, ID, Page, PageProperty, Preferences, RecurrenceKind, RecurringTask,
   RoutinesData, SetupState, ThemeName,
 } from '../types/domain'
 import { normalizeAgentChat, normalizeAgentMemory } from './memory'
@@ -11,6 +11,7 @@ import { DEFAULT_DETAIL, DETAIL_LEVELS } from './setup'
 type UnknownRecord = Record<string, unknown>
 
 const THEMES = new Set<ThemeName>(['dark', 'light', 'midnight', 'pearl', 'lavender', 'sage'])
+const FONTS = new Set<FontName>(['system', 'inter', 'manrope', 'dm-sans', 'serif'])
 const BLOCK_TYPES = new Set<BlockType>([
   'paragraph', 'heading', 'subheading', 'bulleted', 'numbered', 'todo', 'divider',
   'callout', 'image', 'file', 'link', 'table', 'quote', 'code', 'chart', 'calendar',
@@ -36,6 +37,7 @@ const DEFAULT_BANNER: BannerConfig = {
 
 const DEFAULT_PREFERENCES: Preferences = {
   theme: 'dark',
+  font: 'system',
   sidebarCollapsed: false,
   aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
 }
@@ -222,6 +224,7 @@ function normalizePreferences(value: unknown): Preferences {
   const permissions = isRecord(value.aiPermissions) ? value.aiPermissions : {}
   return {
     theme: enumValue(value.theme, THEMES, DEFAULT_PREFERENCES.theme),
+    font: enumValue(value.font, FONTS, DEFAULT_PREFERENCES.font),
     sidebarCollapsed: optionalBoolean(value.sidebarCollapsed),
     // Backups antigos podem conter chave/endpoint/modelo; nada disso é restaurado.
     aiPermissions: {

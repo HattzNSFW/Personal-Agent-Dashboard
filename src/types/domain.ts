@@ -3,6 +3,7 @@ export type ID = string
 export type DetailLevel = 1 | 2 | 3 | 4 | 5
 
 export type ThemeName = 'dark' | 'light' | 'midnight' | 'pearl' | 'lavender' | 'sage'
+export type FontName = 'system' | 'inter' | 'manrope' | 'dm-sans' | 'serif'
 
 /** 1 = padrão, 3 = mais alta. */
 export type Priority = 1 | 2 | 3
@@ -213,6 +214,7 @@ export interface AssetMeta {
 
 export interface Preferences {
   theme: ThemeName
+  font: FontName
   sidebarCollapsed: boolean
   aiPermissions: {
     readData: boolean

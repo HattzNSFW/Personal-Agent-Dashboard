@@ -77,7 +77,6 @@ export default function App() {
           page={page}
           ancestors={ancestors}
           onNavigate={navigate}
-          onOpenCommand={() => setCommandOpen(true)}
           onOpenAI={() => setAIOpen(true)}
         />
         <main className="content-scroll">

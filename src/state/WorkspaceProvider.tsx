@@ -66,17 +66,33 @@ const initialState: WorkspaceState = {
 
 const withTimestamp = <T extends { updatedAt: number }>(item: T): T => ({ ...item, updatedAt: Date.now() })
 
+const MAX_HISTORY = 3
+
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<WorkspaceState>(initialState)
   const [notice, setNotice] = useState<string | null>(null)
+  const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false })
   const stateRef = useRef(state)
+  const pastRef = useRef<WorkspaceState[]>([])
+  const futureRef = useRef<WorkspaceState[]>([])
 
-  const apply = useCallback((updater: (current: WorkspaceState) => WorkspaceState) => {
+  const syncHistoryState = useCallback(() => {
+    setHistoryState({ canUndo: pastRef.current.length > 0, canRedo: futureRef.current.length > 0 })
+  }, [])
+
+  const snapshot = useCallback(() => {
+    pastRef.current = [...pastRef.current.slice(-(MAX_HISTORY - 1)), structuredClone(stateRef.current)]
+    futureRef.current = []
+    syncHistoryState()
+  }, [syncHistoryState])
+
+  const apply = useCallback((updater: (current: WorkspaceState) => WorkspaceState, options?: { history?: boolean }) => {
+    if (options?.history !== false && stateRef.current.ready) snapshot()
     const next = updater(stateRef.current)
     stateRef.current = next
     setState(next)
     return next
-  }, [])
+  }, [snapshot])
 
   const notify = useCallback((message: string) => {
     setNotice(message)
@@ -119,12 +135,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = state.preferences.theme
+    root.dataset.font = state.preferences.font ?? 'system'
     const frame = window.requestAnimationFrame(() => {
       const color = getComputedStyle(root).getPropertyValue('--bg').trim()
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [state.preferences.theme])
+  }, [state.preferences.theme, state.preferences.font])
 
   const completeSetup = useCallback((answers: SetupAnswers | null, plan: WorkspacePlanItem[]) => {
     const { pages, blocks } = materializePlan(plan, answers?.detail ?? DEFAULT_DETAIL)
@@ -195,7 +212,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     apply((current) => ({
       ...current,
       pages: current.pages.map((page) => (page.id === id ? withTimestamp({ ...page, ...patch, id: page.id }) : page)),
-    }))
+    }), { history: false })
     const updated = stateRef.current.pages.find((page) => page.id === id)
     if (updated) persist(savePage(updated))
   }, [apply, persist])
@@ -273,7 +290,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           ? withTimestamp({ ...block, ...patch, example: false, id: block.id })
           : block,
       ),
-    }))
+    }), { history: false })
     const updated = stateRef.current.blocks.find((block) => block.id === id)
     if (updated) persist(saveBlock(updated))
   }, [apply, persist])
@@ -481,12 +498,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const setAgentChat = useCallback((messages: AgentMessage[]) => {
     const chat = messages.slice(-200)
-    apply((current) => ({ ...current, agentChat: chat }))
+    apply((current) => ({ ...current, agentChat: chat }), { history: false })
     persist(putSetting('agent-chat', chat))
   }, [apply, persist])
 
   const setAgentMemory = useCallback((memory: AgentMemory) => {
-    apply((current) => ({ ...current, agentMemory: memory }))
+    apply((current) => ({ ...current, agentMemory: memory }), { history: false })
     persist(putSetting('agent-memory', memory))
   }, [apply, persist])
 
@@ -521,6 +538,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       blocks: current.blocks.map((entry) => persisted.find((item) => item.id === entry.id) ?? entry),
     }))
     persist(saveBlocks(persisted))
+  }, [apply, persist])
+
+  const moveBlock = useCallback((id: ID, targetId: ID, position: 'before' | 'after') => {
+    if (id === targetId) return
+    const block = stateRef.current.blocks.find((entry) => entry.id === id)
+    const target = stateRef.current.blocks.find((entry) => entry.id === targetId)
+    if (!block || !target || block.pageId !== target.pageId) return
+    const own = stateRef.current.blocks
+      .filter((entry) => entry.pageId === block.pageId)
+      .sort((a, b) => a.order - b.order)
+    const without = own.filter((entry) => entry.id !== id)
+    const targetIndex = without.findIndex((entry) => entry.id === targetId)
+    if (targetIndex < 0) return
+    const insertAt = position === 'before' ? targetIndex : targetIndex + 1
+    const reordered = [
+      ...without.slice(0, insertAt),
+      { ...block, example: false },
+      ...without.slice(insertAt),
+    ].map((entry, order) => ({ ...entry, order }))
+    apply((current) => ({
+      ...current,
+      blocks: current.blocks.map((entry) => reordered.find((item) => item.id === entry.id) ?? entry),
+    }))
+    persist(saveBlocks(reordered))
   }, [apply, persist])
 
   const addAsset = useCallback(async (file: File, kind: 'image' | 'file'): Promise<AssetMeta> => {
@@ -615,6 +656,39 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }))
   }, [apply])
 
+  const persistSnapshot = useCallback((snapshotState: WorkspaceState) => {
+    persist(Promise.all([
+      replaceWorkspace(snapshotState.pages, snapshotState.blocks),
+      putSetting('routines', snapshotState.routines),
+      putSetting('agenda', snapshotState.agenda),
+      putSetting('agent-memory', snapshotState.agentMemory),
+      putSetting('agent-chat', snapshotState.agentChat),
+      putSetting('preferences', snapshotState.preferences),
+      putSetting('setup', snapshotState.setup),
+      putSetting('ai-suggestions', snapshotState.aiSuggestions),
+    ]))
+  }, [persist])
+
+  const undo = useCallback(() => {
+    const previous = pastRef.current[pastRef.current.length - 1]
+    if (!previous) return
+    pastRef.current = pastRef.current.slice(0, -1)
+    futureRef.current = [...futureRef.current, structuredClone(stateRef.current)].slice(-MAX_HISTORY)
+    apply(() => structuredClone(previous), { history: false })
+    syncHistoryState()
+    persistSnapshot(previous)
+  }, [apply, persistSnapshot, syncHistoryState])
+
+  const redo = useCallback(() => {
+    const next = futureRef.current[futureRef.current.length - 1]
+    if (!next) return
+    futureRef.current = futureRef.current.slice(0, -1)
+    pastRef.current = [...pastRef.current, structuredClone(stateRef.current)].slice(-MAX_HISTORY)
+    apply(() => structuredClone(next), { history: false })
+    syncHistoryState()
+    persistSnapshot(next)
+  }, [apply, persistSnapshot, syncHistoryState])
+
   const actions = useMemo<WorkspaceActions>(() => ({
     completeSetup,
     reopenSetup,
@@ -645,11 +719,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setAgentMemory,
     deleteBlock,
     nudgeBlock,
+    moveBlock,
     addAsset,
     removeAsset,
     exportBackup,
     importBackup,
     notify,
+    undo,
+    redo,
   }), [
     completeSetup, reopenSetup, resumeWorkspace, resetWorkspace, updatePreferences, updatePermission,
     createPage, updatePage,
@@ -657,10 +734,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     updateChartWithAI, completeTask, setBlockPriority, resolveAISuggestion,
     addRoutine, updateRoutine, deleteRoutine, toggleRoutineDone,
     addAgendaEntry, updateAgendaEntry, deleteAgendaEntry, setAgentChat, setAgentMemory,
-    deleteBlock, nudgeBlock, addAsset, removeAsset, exportBackup, importBackup, notify,
+    deleteBlock, nudgeBlock, moveBlock, addAsset, removeAsset, exportBackup, importBackup, notify,
+    undo, redo,
   ])
 
-  const value = useMemo(() => ({ state, actions, notice }), [state, actions, notice])
+  const value = useMemo(
+    () => ({ state, actions, notice, canUndo: historyState.canUndo, canRedo: historyState.canRedo }),
+    [state, actions, notice, historyState.canUndo, historyState.canRedo],
+  )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }
 

@@ -198,3 +198,23 @@
   --overlay-base: rgba(24, 36, 26, 0.4);
   --banner-default: #c6d4c3;
 }
+
+:root[data-font='system'] {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif;
+}
+
+:root[data-font='inter'] {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+:root[data-font='manrope'] {
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+:root[data-font='dm-sans'] {
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+:root[data-font='serif'] {
+  --font-sans: 'Lora', Georgia, 'Times New Roman', serif;
+}
