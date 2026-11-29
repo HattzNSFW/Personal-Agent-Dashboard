@@ -7,12 +7,13 @@ import type {
 import { makeChatMessage, type AgentMessage, type AgentProposal } from '../../lib/agent'
 import {
   AGENT_INTRO, AGENT_TONE_OPTIONS, addRoute, agentTone, agentToneLabel, forgetFact, forgetRoute,
-  parseAgentTone, rememberFact, setAgentIntroSeen, setAgentTone, setWorkWindow, workWindow,
+  parseAgentTone, rememberFact, setAgentIntroSeen, setAgentTone, setWorkWindow,
 } from '../../lib/memory'
 import { isValidDateKey, type AgendaInput } from '../../lib/schedule'
 import type { RoutineInput } from '../../lib/routines'
 import { IconButton } from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/Modal'
+import { Markdown } from '../../components/ui/Markdown'
 import { askConversation, conversationStatus, type AIStatus } from '../../services/aiClient'
 import { useWorkspace } from '../../state/context'
 
@@ -258,7 +259,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
   if (!open) return null
 
   const permissions = state.preferences.aiPermissions
-  const enabled = Object.entries(permissions).filter(([, value]) => value).map(([key]) => key)
   const pageMap = new Map(state.pages.map((page) => [page.id, page]))
   const charts = state.blocks
     .filter((block) => block.type === 'chart')
@@ -358,7 +358,11 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
                       style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
                     >
                       <span className="ai-chat__role">{message.role === 'user' ? 'Você' : 'Personal AI'}</span>
-                      <div className="ai-chat__bubble">{message.text}</div>
+                      <div className="ai-chat__bubble">
+                        {message.role === 'agent'
+                          ? <Markdown text={message.text} className="ai-chat__md" />
+                          : message.text}
+                      </div>
                       {message.proposals?.map((proposal) => (
                         proposal.status === 'pending' ? (
                           <div className="ai-chat__proposal" key={proposal.id}>
@@ -396,12 +400,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
                   />
                   <button type="submit" aria-label="Enviar mensagem" disabled={sending}><Send size={16} /></button>
                 </form>
-                <p className="ai-panel__note">
-                  {preferences.aiPermissions.readData
-                    ? 'Sua mensagem e um resumo do espaço são enviados ao serviço de IA do Personal OS.'
-                    : 'Sua mensagem é enviada ao serviço de IA do Personal OS; dados do espaço não são compartilhados.'}
-                  {' '}Nada é alterado sem sua confirmação.
-                </p>
               </>
             )}
           </div>
@@ -424,7 +422,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
                   </button>
                 ))}
               </div>
-              <p className="ai-panel__note">Estilo atual: {agentToneLabel(agentTone(state.agentMemory))}.</p>
             </section>
 
             <section className="ai-panel__section">
@@ -455,9 +452,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
               ) : (
                 <p className="ai-panel__note">Nada guardado ainda. Diga “lembre que …” ou “relatórios vão em Trabalho”.</p>
               )}
-              <p className="ai-panel__note">
-                Janela para horários livres: {workWindow(state.agentMemory).start} às {workWindow(state.agentMemory).end}.
-              </p>
             </section>
 
             <section className="ai-panel__section">
@@ -497,7 +491,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
                 <div><LockKeyhole size={15} /> Escrita: <strong>{permissions.writeData ? 'permitida com aprovação' : 'bloqueada'}</strong></div>
                 <div><ShieldCheck size={15} /> Exclusões: <strong>sempre exigem confirmação</strong></div>
               </div>
-              <p className="ai-panel__note">Ativadas: {enabled.length ? enabled.join(', ') : 'nenhuma'}.</p>
               <button type="button" className="text-action" onClick={() => { onClose(); onOpenSettings() }}>
                 <Settings2 size={14} /> Abrir ajustes
               </button>
