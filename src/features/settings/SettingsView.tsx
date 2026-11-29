@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Download, RotateCcw, Sparkles, Upload } from 'lucide-react'
-import type { AccentColor, BackupFile, FontName, ThemeName } from '../../types/domain'
+import type { AccentColor, AreaId, BackupFile, FontName, ThemeName } from '../../types/domain'
 import { Button } from '../../components/ui/Button'
 import { Toggle } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
@@ -33,6 +33,21 @@ const FONTS: Array<{ id: FontName; label: string; description: string }> = [
   { id: 'manrope', label: 'Manrope', description: 'Suave e arredondada' },
   { id: 'dm-sans', label: 'DM Sans', description: 'Geométrica e amigável' },
   { id: 'serif', label: 'Lora', description: 'Serif elegante' },
+]
+
+const AREAS: Array<{ id: AreaId; label: string }> = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'pages', label: 'Páginas' },
+  { id: 'routines', label: 'Rotinas' },
+  { id: 'agenda', label: 'Agenda' },
+  { id: 'goals', label: 'Objetivos' },
+  { id: 'habits', label: 'Hábitos' },
+  { id: 'projects', label: 'Projetos' },
+  { id: 'databases', label: 'Bases' },
+  { id: 'finance', label: 'Finanças' },
+  { id: 'media', label: 'Mídia' },
+  { id: 'settings', label: 'Configurações' },
+  { id: 'ai', label: 'Personal AI' },
 ]
 
 export function SettingsView() {
@@ -113,6 +128,33 @@ export function SettingsView() {
                 <small>{accent.label}</small>
               </button>
             ))}
+          </div>
+        </div>
+        <div className="settings__subsection">
+          <h3>Acento por área</h3>
+          <p>Opcional: defina um accent diferente para áreas específicas. Se vazio, usa o accent global.</p>
+          <div className="area-accent-grid">
+            {AREAS.map((area) => {
+              const value = preferences.accentByArea[area.id] ?? ''
+              return (
+                <label key={area.id} className="area-accent-row">
+                  <span>{area.label}</span>
+                  <select
+                    value={value}
+                    onChange={(e) => {
+                      const next = e.target.value as AccentColor | ''
+                      const accentByArea = { ...preferences.accentByArea }
+                      if (next) accentByArea[area.id] = next
+                      else delete accentByArea[area.id]
+                      actions.updatePreferences({ accentByArea })
+                    }}
+                  >
+                    <option value="">Padrão (global)</option>
+                    {ACCENTS.map((accent) => <option key={accent.id} value={accent.id}>{accent.label}</option>)}
+                  </select>
+                </label>
+              )
+            })}
           </div>
         </div>
         <div className="settings__subsection">

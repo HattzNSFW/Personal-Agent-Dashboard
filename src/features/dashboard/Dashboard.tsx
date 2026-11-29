@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CalendarClock, CheckCircle2, Clock3, Compass, EyeOff, LayoutGrid, LayoutTemplate, ListTodo,
-  Plus, RotateCcw, Settings2, Sparkles, Star, StickyNote, Target, TrendingUp,
+  Plus, RotateCcw, Save, Settings2, Sparkles, Star, StickyNote, Target, Trash2, TrendingUp,
 } from 'lucide-react'
 import type { Block, DashboardWidgetId, Page } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -17,6 +17,7 @@ import { workWindow } from '../../lib/memory'
 import { comparePriority, PRIORITY_LABELS, priorityOf } from '../../lib/priority'
 import { dueTasks, formatRecurrence, isTaskDone, routineSummary, todayKey } from '../../lib/routines'
 import { formatRelative, formatToday, greetingForHour } from '../../lib/date'
+import { createId } from '../../lib/id'
 import type { View } from '../../components/layout/Sidebar'
 
 const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
@@ -165,12 +166,14 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
     .slice(0, 4), [pages])
 
   const events = useMemo(() => collectEvents(pages), [pages])
-  const goals = setup.answers?.goals ?? []
+  const goalItems = state.goals.slice(0, 5)
   const showMetric = (key: string) => !setup.answers || setup.answers.metrics.length === 0 || setup.answers.metrics.includes(key)
   const recent = [...pages].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
   const quickAccess = pages.filter((page) => page.favorite).slice(0, 4)
   const generalQuick = quickAccess.length ? quickAccess : pages.slice(0, 4)
   const [customizing, setCustomizing] = useState(false)
+  const [savedLayoutName, setSavedLayoutName] = useState('')
+  const [dragWidgetId, setDragWidgetId] = useState<DashboardWidgetId | null>(null)
   const layout = state.preferences.dashboard ?? DEFAULT_DASHBOARD_LAYOUT
   const heroAssetUrl = useAssetUrl(layout.hero.imageKind === 'asset' ? layout.hero.imageId : null)
   const heroGallerySrc = layout.hero.imageKind === 'gallery' ? GALLERY.find((item) => item.id === layout.hero.imageId)?.src ?? null : null
@@ -240,6 +243,71 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
   }))?.id ?? null
 
   const hiddenWidgets = layout.widgets.filter((widget) => !widget.visible)
+
+  const saveCurrentLayout = () => {
+    const name = savedLayoutName.trim().slice(0, 60)
+    if (!name) return
+    const now = Date.now()
+    const entry = {
+      id: createId(),
+      name,
+      widgets: layout.widgets.map((widget) => ({ ...widget })),
+      hero: { ...layout.hero },
+      quickNote: layout.quickNote,
+      createdAt: now,
+      updatedAt: now,
+    }
+    actions.updatePreferences({
+      dashboard: { ...layout, savedLayouts: [entry, ...layout.savedLayouts].slice(0, 12) },
+    })
+    setSavedLayoutName('')
+  }
+
+  const applySavedLayout = (id: string) => {
+    const saved = layout.savedLayouts.find((item) => item.id === id)
+    if (!saved) return
+    actions.updatePreferences({
+      dashboard: {
+        ...layout,
+        widgets: saved.widgets.map((widget) => ({ ...widget })),
+        hero: { ...saved.hero },
+        quickNote: saved.quickNote,
+      },
+    })
+  }
+
+  const deleteSavedLayout = (id: string) => {
+    actions.updatePreferences({
+      dashboard: { ...layout, savedLayouts: layout.savedLayouts.filter((item) => item.id !== id) },
+    })
+  }
+
+  const renameSavedLayout = (id: string, name: string) => {
+    const trimmed = name.trim().slice(0, 60)
+    if (!trimmed) return
+    actions.updatePreferences({
+      dashboard: {
+        ...layout,
+        savedLayouts: layout.savedLayouts.map((item) => item.id === id ? { ...item, name: trimmed, updatedAt: Date.now() } : item),
+      },
+    })
+  }
+
+  const reorderWidgetsById = (fromId: DashboardWidgetId, toId: DashboardWidgetId) => {
+    if (fromId === toId) return
+    const ids = layout.widgets.map((w) => w.id)
+    const from = ids.indexOf(fromId)
+    const to = ids.indexOf(toId)
+    if (from < 0 || to < 0) return
+    ids.splice(from, 1)
+    ids.splice(to, 0, fromId)
+    const byId = new Map(layout.widgets.map((w) => [w.id, w]))
+    actions.updatePreferences({ dashboard: { ...layout, widgets: ids.map((id) => byId.get(id)!).filter(Boolean) } })
+  }
+
+  const resizeWidget = (id: DashboardWidgetId, size: 'sm' | 'md' | 'wide') => {
+    actions.updatePreferences({ dashboard: { ...layout, widgets: layout.widgets.map((w) => w.id === id ? { ...w, size } : w) } })
+  }
 
   const isVisible = (id: DashboardWidgetId) => {
     if (id === 'progress' && !(showMetric('Progresso de hábitos') || showMetric('Tarefas concluídas'))) return false
@@ -362,8 +430,17 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
       case 'goals':
         return (
           <section key={id} className={`widget ${sizeClass}`}>
-            <div className="widget__head"><span className="widget__icon"><Target size={17} /></span><h2>Objetivos</h2></div>
-            {goals.length ? <ul className="chip-list">{goals.map((goal) => <li key={goal}>{goal}</li>)}</ul> : <EmptyState compact icon={<Target size={20} />} title="Nenhum objetivo registrado" description="Seus objetivos aparecem aqui quando você os define no Personal Setup." />}
+            <div className="widget__head"><span className="widget__icon"><Target size={17} /></span><h2>Objetivos</h2><button type="button" className="text-action" onClick={() => onNavigate({ kind: 'goals' })}>Abrir</button></div>
+            {goalItems.length ? (
+              <ul className="item-list">
+                {goalItems.map((goal) => (
+                  <li key={goal.id}>
+                    <span className={`dot ${goal.status === 'done' ? 'is-green' : goal.status === 'paused' ? 'is-amber' : 'is-blue'}`} />
+                    <span className="item-list__text"><strong>{goal.title}</strong><small>{goal.progress}% · {goal.status === 'done' ? 'Concluído' : goal.status === 'paused' ? 'Pausado' : 'Ativo'}</small></span>
+                  </li>
+                ))}
+              </ul>
+            ) : <EmptyState compact icon={<Target size={20} />} title="Nenhum objetivo ainda" description="Crie objetivos reais no módulo Objetivos." />}
           </section>
         )
       case 'progress':
@@ -587,6 +664,48 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
           </div>
 
           <div className="dashboard-customize__section">
+            <h3><Save size={15} /> Layouts salvos</h3>
+            <p className="dashboard-customize__hint">Salve sua combinação atual de widgets, hero e nota rápida para reaplicar depois.</p>
+            <div className="dashboard-saved-layouts__create">
+              <input
+                className="dashboard-saved-layouts__input"
+                value={savedLayoutName}
+                onChange={(e) => setSavedLayoutName(e.target.value)}
+                placeholder="Nome do layout (ex.: Trabalho, Estudo...)"
+                maxLength={60}
+              />
+              <Button variant="secondary" icon={<Save size={15} />} onClick={saveCurrentLayout} disabled={!savedLayoutName.trim()}>
+                Salvar layout atual
+              </Button>
+            </div>
+            {layout.savedLayouts.length > 0 ? (
+              <div className="dashboard-saved-layouts__list">
+                {layout.savedLayouts.map((item) => (
+                  <div key={item.id} className="dashboard-saved-layouts__item">
+                    <div className="dashboard-saved-layouts__info">
+                      <strong>{item.name}</strong>
+                      <small>{item.widgets.filter((w) => w.visible).length} widgets</small>
+                    </div>
+                    <div className="dashboard-customize__actions">
+                      <Button variant="ghost" onClick={() => applySavedLayout(item.id)}>Aplicar</Button>
+                      <Button variant="ghost" onClick={() => {
+                        const nextName = window.prompt('Novo nome do layout:', item.name)
+                        if (nextName) renameSavedLayout(item.id, nextName)
+                      }}>Renomear</Button>
+                      <button type="button" className="dashboard-customize__remove" onClick={() => deleteSavedLayout(item.id)} title="Excluir layout">
+                        <Trash2 size={14} />
+                        <span>Excluir</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="dashboard-customize__hint">Nenhum layout salvo ainda.</p>
+            )}
+          </div>
+
+          <div className="dashboard-customize__section">
             <h3>Hero</h3>
             <div className="dashboard-customize__hero-grid">
               <Toggle label="Mostrar hero" checked={layout.hero.enabled} onChange={(enabled) => updateHero({ enabled })} />
@@ -679,7 +798,28 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
       )}
 
       <div className="widget-grid">
-        {layout.widgets.filter((w) => isVisible(w.id)).map((w) => renderWidget(w.id))}
+        {layout.widgets.filter((w) => isVisible(w.id)).map((w) => (
+          <div
+            key={w.id}
+            className={`widget-shell widget--${w.size} ${dragWidgetId === w.id ? 'is-dragging' : ''}`}
+            draggable
+            onDragStart={(e) => {
+              const target = e.target as HTMLElement
+              if (target.closest('button, a, input, textarea, select, [contenteditable="true"]')) { e.preventDefault(); return }
+              setDragWidgetId(w.id)
+            }}
+            onDragEnd={() => setDragWidgetId(null)}
+            onDragOver={(e) => { if (dragWidgetId) e.preventDefault() }}
+            onDrop={(e) => { e.preventDefault(); if (dragWidgetId) reorderWidgetsById(dragWidgetId, w.id); setDragWidgetId(null) }}
+          >
+            {renderWidget(w.id)}
+            <div className="widget-shell__resize" aria-label="Redimensionar widget">
+              <button type="button" className={w.size === 'sm' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'sm')} title="Pequeno">P</button>
+              <button type="button" className={w.size === 'md' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'md')} title="Médio">M</button>
+              <button type="button" className={w.size === 'wide' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'wide')} title="Largo">G</button>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )

@@ -80,6 +80,7 @@ describe('validateBackup', () => {
       theme: 'obsidian',
       font: 'system',
       accent: 'blue',
+      accentByArea: {},
       sidebarCollapsed: false,
       aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
       dashboard: {
@@ -103,6 +104,7 @@ describe('validateBackup', () => {
         ],
         hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
         quickNote: '',
+        savedLayouts: [],
       },
     })
     expect(result.data.setup).toEqual({ completed: true, answers: null })
@@ -126,6 +128,7 @@ describe('validateBackup', () => {
       theme: 'dark',
       font: 'system',
       accent: 'blue',
+      accentByArea: {},
       sidebarCollapsed: false,
       aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
       dashboard: {
@@ -149,6 +152,7 @@ describe('validateBackup', () => {
         ],
         hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
         quickNote: '',
+        savedLayouts: [],
       },
     })
     expect(JSON.stringify(result)).not.toContain('sk-secret')

@@ -42,10 +42,21 @@ export interface DashboardHeroConfig {
   overlayIntensity: number
 }
 
+export interface DashboardSavedLayout {
+  id: ID
+  name: string
+  widgets: DashboardWidgetConfig[]
+  hero: DashboardHeroConfig
+  quickNote: string
+  createdAt: number
+  updatedAt: number
+}
+
 export interface DashboardLayout {
   widgets: DashboardWidgetConfig[]
   hero: DashboardHeroConfig
   quickNote: string
+  savedLayouts: DashboardSavedLayout[]
 }
 
 /** 1 = padrão, 3 = mais alta. */
@@ -255,10 +266,13 @@ export interface AssetMeta {
   createdAt: number
 }
 
+export type AreaId = 'dashboard' | 'pages' | 'routines' | 'agenda' | 'goals' | 'habits' | 'projects' | 'databases' | 'finance' | 'media' | 'settings' | 'ai'
+
 export interface Preferences {
   theme: ThemeName
   font: FontName
   accent: AccentColor
+  accentByArea: Partial<Record<AreaId, AccentColor>>
   sidebarCollapsed: boolean
   aiPermissions: {
     readData: boolean
@@ -301,6 +315,105 @@ export interface WorkspacePlanItem {
   children: PlanChild[]
 }
 
+export type GoalStatus = 'active' | 'done' | 'paused'
+
+export interface Goal {
+  id: ID
+  title: string
+  description: string
+  status: GoalStatus
+  targetDate: string | null
+  progress: number
+  createdAt: number
+  updatedAt: number
+}
+
+export type HabitCadence = 'daily' | 'weekly'
+
+export interface Habit {
+  id: ID
+  name: string
+  cadence: HabitCadence
+  targetPerWeek: number
+  checkins: Record<string, boolean>
+  archived: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export type ProjectStatus = 'active' | 'paused' | 'done'
+
+export interface ProjectTask {
+  id: ID
+  text: string
+  done: boolean
+}
+
+export interface Project {
+  id: ID
+  name: string
+  description: string
+  status: ProjectStatus
+  dueDate: string | null
+  tasks: ProjectTask[]
+  createdAt: number
+  updatedAt: number
+}
+
+export type DatabaseColumnType = 'text' | 'number' | 'select' | 'date' | 'checkbox'
+
+export interface DatabaseColumn {
+  id: ID
+  name: string
+  type: DatabaseColumnType
+  options?: string[]
+}
+
+export interface DatabaseRow {
+  id: ID
+  cells: Record<string, string | number | boolean | null>
+}
+
+export interface DatabaseDef {
+  id: ID
+  name: string
+  description: string
+  columns: DatabaseColumn[]
+  rows: DatabaseRow[]
+  createdAt: number
+  updatedAt: number
+}
+
+export type FinanceKind = 'income' | 'expense'
+
+export interface FinanceTransaction {
+  id: ID
+  kind: FinanceKind
+  amountCents: number
+  category: string
+  note: string
+  date: string
+  createdAt: number
+}
+
+export interface FinanceData {
+  transactions: FinanceTransaction[]
+}
+
+export type MediaKind = 'music' | 'video' | 'podcast' | 'book' | 'article' | 'other'
+export type MediaStatus = 'planned' | 'doing' | 'done'
+
+export interface MediaItem {
+  id: ID
+  title: string
+  kind: MediaKind
+  url: string
+  status: MediaStatus
+  notes: string
+  createdAt: number
+  updatedAt: number
+}
+
 export interface BackupFile {
   format: 'personal-os-backup'
   version: 1
@@ -316,5 +429,11 @@ export interface BackupFile {
     agenda?: AgendaEntry[]
     agentMemory?: AgentMemory
     agentChat?: AgentMessage[]
+    goals?: Goal[]
+    habits?: Habit[]
+    projects?: Project[]
+    databases?: DatabaseDef[]
+    finance?: FinanceData
+    media?: MediaItem[]
   }
 }

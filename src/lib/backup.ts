@@ -1,6 +1,6 @@
 import type {
   AccentColor, BackupFile, BannerConfig, BannerOverlay, BannerRatio, Block, BlockType, CalloutTone,
-  DashboardWidgetId, DetailLevel, FontName, ID, Page, PageProperty, Preferences, RecurrenceKind, RecurringTask,
+  DashboardWidgetId, DatabaseDef, DetailLevel, FinanceData, FontName, Goal, Habit, ID, MediaItem, Page, PageProperty, Preferences, Project, RecurrenceKind, RecurringTask,
   RoutinesData, SetupState, ThemeName,
 } from '../types/domain'
 import { normalizeAgentChat, normalizeAgentMemory } from './memory'
@@ -45,16 +45,20 @@ const DEFAULT_BANNER: BannerConfig = {
   ratio: 'wide',
 }
 
+const AREA_IDS = new Set(['dashboard', 'pages', 'routines', 'agenda', 'goals', 'habits', 'projects', 'databases', 'finance', 'media', 'settings', 'ai'])
+
 const DEFAULT_PREFERENCES: Preferences = {
   theme: 'obsidian',
   font: 'system',
   accent: 'blue',
+  accentByArea: {},
   sidebarCollapsed: false,
   aiPermissions: { readData: true, suggestions: true, writeData: true, destructive: true },
   dashboard: {
     widgets: DEFAULT_DASHBOARD_WIDGETS.map((widget) => ({ ...widget })),
     hero: { enabled: true, title: '', subtitle: '', imageId: null, imageKind: null, overlay: 'dark', overlayIntensity: 45 },
     quickNote: '',
+    savedLayouts: [],
   },
 }
 
@@ -235,8 +239,8 @@ function normalizeAssets(value: unknown): BackupFile['data']['assets'] {
   })
 }
 
-function normalizeDashboardLayout(value: unknown): Preferences['dashboard'] {
-  const widgetsRaw = isRecord(value) && Array.isArray(value.widgets) ? value.widgets : []
+function normalizeDashboardWidgets(value: unknown): Preferences['dashboard']['widgets'] {
+  const widgetsRaw = Array.isArray(value) ? value : []
   const byId = new Map<DashboardWidgetId, { visible: boolean; size: 'sm' | 'md' | 'wide' }>()
   for (const raw of widgetsRaw) {
     if (!isRecord(raw) || typeof raw.id !== 'string') continue
@@ -244,23 +248,62 @@ function normalizeDashboardLayout(value: unknown): Preferences['dashboard'] {
     const size = typeof raw.size === 'string' && WIDGET_SIZES.has(raw.size as 'sm' | 'md' | 'wide') ? raw.size as 'sm' | 'md' | 'wide' : 'md'
     byId.set(raw.id as DashboardWidgetId, { visible: optionalBoolean(raw.visible, true), size })
   }
-  const heroRaw = isRecord(value) && isRecord(value.hero) ? value.hero : {}
+  return DEFAULT_DASHBOARD_WIDGETS.map((widget) => {
+    const found = byId.get(widget.id)
+    return { id: widget.id, visible: found?.visible ?? widget.visible, size: found?.size ?? widget.size }
+  })
+}
+
+function normalizeDashboardHero(value: unknown): Preferences['dashboard']['hero'] {
+  const heroRaw = isRecord(value) ? value : {}
   return {
-    widgets: DEFAULT_DASHBOARD_WIDGETS.map((widget) => {
-      const found = byId.get(widget.id)
-      return { id: widget.id, visible: found?.visible ?? widget.visible, size: found?.size ?? widget.size }
-    }),
-    hero: {
-      enabled: optionalBoolean(heroRaw.enabled, true),
-      title: optionalString(heroRaw.title).slice(0, 120),
-      subtitle: optionalString(heroRaw.subtitle).slice(0, 200),
-      imageId: typeof heroRaw.imageId === 'string' && heroRaw.imageId ? heroRaw.imageId : null,
-      imageKind: heroRaw.imageKind === 'gallery' || heroRaw.imageKind === 'asset' ? heroRaw.imageKind : null,
-      overlay: enumValue(heroRaw.overlay, BANNER_OVERLAYS, 'dark'),
-      overlayIntensity: optionalNumber(heroRaw.overlayIntensity, 45, 0, 100),
-    },
-    quickNote: isRecord(value) ? optionalString(value.quickNote).slice(0, 2000) : '',
+    enabled: optionalBoolean(heroRaw.enabled, true),
+    title: optionalString(heroRaw.title).slice(0, 120),
+    subtitle: optionalString(heroRaw.subtitle).slice(0, 200),
+    imageId: typeof heroRaw.imageId === 'string' && heroRaw.imageId ? heroRaw.imageId : null,
+    imageKind: heroRaw.imageKind === 'gallery' || heroRaw.imageKind === 'asset' ? heroRaw.imageKind : null,
+    overlay: enumValue(heroRaw.overlay, BANNER_OVERLAYS, 'dark'),
+    overlayIntensity: optionalNumber(heroRaw.overlayIntensity, 45, 0, 100),
   }
+}
+
+function normalizeDashboardLayout(value: unknown): Preferences['dashboard'] {
+  const raw = isRecord(value) ? value : {}
+  const savedLayoutsRaw = Array.isArray(raw.savedLayouts) ? raw.savedLayouts : []
+  const savedLayouts = savedLayoutsRaw.flatMap((entry) => {
+    if (!isRecord(entry)) return []
+    const id = typeof entry.id === 'string' && entry.id ? entry.id : null
+    const name = optionalString(entry.name).trim().slice(0, 60)
+    if (!id || !name) return []
+    const createdAt = typeof entry.createdAt === 'number' ? entry.createdAt : Date.now()
+    const updatedAt = typeof entry.updatedAt === 'number' ? entry.updatedAt : createdAt
+    return [{
+      id,
+      name,
+      widgets: normalizeDashboardWidgets(entry.widgets),
+      hero: normalizeDashboardHero(entry.hero),
+      quickNote: optionalString(entry.quickNote).slice(0, 2000),
+      createdAt,
+      updatedAt,
+    }]
+  }).slice(0, 12)
+  return {
+    widgets: normalizeDashboardWidgets(raw.widgets),
+    hero: normalizeDashboardHero(raw.hero),
+    quickNote: optionalString(raw.quickNote).slice(0, 2000),
+    savedLayouts,
+  }
+}
+
+function normalizeAccentByArea(value: unknown): Preferences['accentByArea'] {
+  if (!isRecord(value)) return {}
+  const result: Preferences['accentByArea'] = {}
+  for (const [key, raw] of Object.entries(value)) {
+    if (AREA_IDS.has(key) && typeof raw === 'string' && ACCENTS.has(raw as AccentColor)) {
+      result[key as keyof Preferences['accentByArea']] = raw as AccentColor
+    }
+  }
+  return result
 }
 
 function normalizePreferences(value: unknown): Preferences {
@@ -270,6 +313,7 @@ function normalizePreferences(value: unknown): Preferences {
     theme: enumValue(value.theme, THEMES, DEFAULT_PREFERENCES.theme),
     font: enumValue(value.font, FONTS, DEFAULT_PREFERENCES.font),
     accent: enumValue(value.accent, ACCENTS, DEFAULT_PREFERENCES.accent),
+    accentByArea: normalizeAccentByArea(value.accentByArea),
     sidebarCollapsed: optionalBoolean(value.sidebarCollapsed),
     // Backups antigos podem conter chave/endpoint/modelo; nada disso é restaurado.
     aiPermissions: {
@@ -356,6 +400,131 @@ function normalizeRoutines(value: unknown): RoutinesData {
   return { tasks, history }
 }
 
+function normalizeGoals(value: unknown): Goal[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    if (!isRecord(entry)) return []
+    const id = typeof entry.id === 'string' && entry.id ? entry.id : null
+    const title = optionalString(entry.title).trim().slice(0, 120)
+    if (!id || !title) return []
+    const status: Goal['status'] = entry.status === 'done' || entry.status === 'paused' ? entry.status : 'active'
+    const progress = Math.min(100, Math.max(0, Math.round(optionalNumber(entry.progress, 0))))
+    const createdAt = optionalNumber(entry.createdAt, Date.now())
+    const updatedAt = optionalNumber(entry.updatedAt, createdAt)
+    return [{
+      id, title,
+      description: optionalString(entry.description).slice(0, 1000),
+      status,
+      targetDate: typeof entry.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.targetDate) ? entry.targetDate : null,
+      progress, createdAt, updatedAt,
+    }]
+  }).slice(0, 200)
+}
+
+function normalizeHabits(value: unknown): Habit[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    if (!isRecord(entry)) return []
+    const id = typeof entry.id === 'string' && entry.id ? entry.id : null
+    const name = optionalString(entry.name).trim().slice(0, 120)
+    if (!id || !name) return []
+    const cadence: Habit['cadence'] = entry.cadence === 'weekly' ? 'weekly' : 'daily'
+    const targetPerWeek = Math.min(7, Math.max(1, Math.round(optionalNumber(entry.targetPerWeek, cadence === 'daily' ? 7 : 3))))
+    const checkinsRaw = isRecord(entry.checkins) ? entry.checkins : {}
+    const checkins: Record<string, boolean> = {}
+    for (const [k, v] of Object.entries(checkinsRaw)) { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v === true) checkins[k] = true }
+    return [{ id, name, cadence, targetPerWeek, checkins, archived: entry.archived === true, createdAt: optionalNumber(entry.createdAt, Date.now()), updatedAt: optionalNumber(entry.updatedAt, Date.now()) }]
+  }).slice(0, 300)
+}
+
+function normalizeProjects(value: unknown): Project[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    if (!isRecord(entry)) return []
+    const id = typeof entry.id === 'string' && entry.id ? entry.id : null
+    const name = optionalString(entry.name).trim().slice(0, 120)
+    if (!id || !name) return []
+    const status: Project['status'] = entry.status === 'done' || entry.status === 'paused' ? entry.status : 'active'
+    const tasks = (Array.isArray(entry.tasks) ? entry.tasks : []).flatMap((t) => {
+      if (!isRecord(t)) return []
+      const tid = typeof t.id === 'string' && t.id ? t.id : null
+      const text = optionalString(t.text).trim().slice(0, 200)
+      if (!tid || !text) return []
+      return [{ id: tid, text, done: t.done === true }]
+    }).slice(0, 200)
+    return [{ id, name, description: optionalString(entry.description).slice(0, 2000), status, dueDate: typeof entry.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.dueDate) ? entry.dueDate : null, tasks, createdAt: optionalNumber(entry.createdAt, Date.now()), updatedAt: optionalNumber(entry.updatedAt, Date.now()) }]
+  }).slice(0, 200)
+}
+
+function normalizeDatabases(value: unknown): DatabaseDef[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    if (!isRecord(entry)) return []
+    const id = typeof entry.id === 'string' && entry.id ? entry.id : null
+    const name = optionalString(entry.name).trim().slice(0, 120)
+    if (!id || !name) return []
+    const columns = (Array.isArray(entry.columns) ? entry.columns : []).flatMap((c) => {
+      if (!isRecord(c)) return []
+      const cid = typeof c.id === 'string' && c.id ? c.id : null
+      const cname = optionalString(c.name).trim().slice(0, 80)
+      const type = ['text','number','select','date','checkbox'].includes(c.type as string) ? c.type as DatabaseDef['columns'][number]['type'] : 'text'
+      if (!cid || !cname) return []
+      const options = Array.isArray(c.options) ? c.options.filter((o): o is string => typeof o === 'string').map((o) => o.slice(0, 60)).slice(0, 50) : undefined
+      return [{ id: cid, name: cname, type, ...(options ? { options } : {}) }]
+    }).slice(0, 30)
+    const colIds = new Set(columns.map((c) => c.id))
+    const rows = (Array.isArray(entry.rows) ? entry.rows : []).flatMap((r) => {
+      if (!isRecord(r)) return []
+      const rid = typeof r.id === 'string' && r.id ? r.id : null
+      if (!rid) return []
+      const cellsRaw = isRecord(r.cells) ? r.cells : {}
+      const cells: DatabaseDef['rows'][number]['cells'] = {}
+      for (const [k, v] of Object.entries(cellsRaw)) {
+        if (!colIds.has(k)) continue
+        if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) cells[k] = v as string | number | boolean | null
+      }
+      return [{ id: rid, cells }]
+    }).slice(0, 500)
+    return [{ id, name, description: optionalString(entry.description).slice(0, 1000), columns, rows, createdAt: optionalNumber(entry.createdAt, Date.now()), updatedAt: optionalNumber(entry.updatedAt, Date.now()) }]
+  }).slice(0, 50)
+}
+
+function normalizeFinance(value: unknown): FinanceData {
+  if (!isRecord(value)) return { transactions: [] }
+  const transactions = (Array.isArray(value.transactions) ? value.transactions : []).flatMap((entry) => {
+    if (!isRecord(entry)) return []
+    const id = typeof entry.id === 'string' && entry.id ? entry.id : null
+    if (!id) return []
+    const kind: FinanceData['transactions'][number]['kind'] = entry.kind === 'income' ? 'income' : 'expense'
+    const amountCents = Math.max(0, Math.round(optionalNumber(entry.amountCents, 0)))
+    const date = typeof entry.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) ? entry.date : new Date().toISOString().slice(0, 10)
+    return [{ id, kind, amountCents, category: optionalString(entry.category, 'Outros').slice(0, 60), note: optionalString(entry.note).slice(0, 200), date, createdAt: optionalNumber(entry.createdAt, Date.now()) }]
+  }).slice(0, 2000)
+  return { transactions }
+}
+
+function normalizeMedia(value: unknown): MediaItem[] {
+  if (!Array.isArray(value)) return []
+  const kinds = new Set(['music','video','podcast','book','article','other'])
+  const statuses = new Set(['planned','doing','done'])
+  return value.flatMap((entry) => {
+    if (!isRecord(entry)) return []
+    const id = typeof entry.id === 'string' && entry.id ? entry.id : null
+    const title = optionalString(entry.title).trim().slice(0, 160)
+    if (!id || !title) return []
+    return [{
+      id, title,
+      kind: kinds.has(entry.kind as string) ? entry.kind as MediaItem['kind'] : 'other',
+      url: optionalString(entry.url).slice(0, 1000),
+      status: statuses.has(entry.status as string) ? entry.status as MediaItem['status'] : 'planned',
+      notes: optionalString(entry.notes).slice(0, 2000),
+      createdAt: optionalNumber(entry.createdAt, Date.now()),
+      updatedAt: optionalNumber(entry.updatedAt, Date.now()),
+    }]
+  }).slice(0, 500)
+}
+
 /** Validates and normalizes untrusted JSON before it is allowed to touch local storage. */
 export function validateBackup(input: unknown): BackupFile {
   if (!isRecord(input)) throw new Error('O arquivo não contém um objeto JSON válido.')
@@ -379,6 +548,12 @@ export function validateBackup(input: unknown): BackupFile {
       agenda: normalizeAgenda(input.data.agenda),
       agentMemory: normalizeAgentMemory(input.data.agentMemory),
       agentChat: normalizeAgentChat(input.data.agentChat),
+      goals: normalizeGoals(input.data.goals),
+      habits: normalizeHabits(input.data.habits),
+      projects: normalizeProjects(input.data.projects),
+      databases: normalizeDatabases(input.data.databases),
+      finance: normalizeFinance(input.data.finance),
+      media: normalizeMedia(input.data.media),
     },
   }
 }

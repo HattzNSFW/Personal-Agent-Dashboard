@@ -1,7 +1,7 @@
 import { db, type AssetRecord } from './db'
 import type {
-  AgendaEntry, AISuggestion, AgentMemory, AgentMessage, Block, Page, Preferences,
-  RoutinesData, SetupState,
+  AgendaEntry, AISuggestion, AgentMemory, AgentMessage, Block, DatabaseDef, FinanceData, Goal, Habit, MediaItem, Page, Preferences,
+  Project, RoutinesData, SetupState,
 } from '../types/domain'
 import {
   EMPTY_AGENT_MEMORY, normalizeAgentChat, normalizeAgentMemory,
@@ -38,12 +38,14 @@ export const DEFAULT_DASHBOARD_LAYOUT: Preferences['dashboard'] = {
     overlayIntensity: 45,
   },
   quickNote: '',
+  savedLayouts: [],
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'obsidian',
   font: 'system',
   accent: 'blue',
+  accentByArea: {},
   sidebarCollapsed: false,
   aiPermissions: {
     readData: true,
@@ -62,38 +64,80 @@ const LEGACY_AI_KEYS = new Set([
 const FONTS = new Set<Preferences['font']>(['system', 'inter', 'manrope', 'dm-sans', 'serif'])
 const THEMES = new Set<Preferences['theme']>(['dark', 'light', 'midnight', 'pearl', 'lavender', 'sage', 'obsidian'])
 const ACCENTS = new Set<Preferences['accent']>(['blue', 'silver', 'violet', 'emerald', 'amber', 'rose', 'cyan'])
+const AREA_IDS = new Set(['dashboard', 'pages', 'routines', 'agenda', 'goals', 'habits', 'projects', 'databases', 'finance', 'media', 'settings', 'ai'] as const)
 const DASHBOARD_WIDGET_IDS = new Set(DEFAULT_DASHBOARD_LAYOUT.widgets.map((widget) => widget.id))
 const WIDGET_SIZES = new Set(['sm', 'md', 'wide'] as const)
 const HERO_OVERLAYS = new Set(['none', 'dark', 'light'] as const)
 
-function normalizeDashboardLayout(stored: Preferences['dashboard'] | undefined): Preferences['dashboard'] {
-  const byId = new Map((stored?.widgets ?? []).filter((widget) => DASHBOARD_WIDGET_IDS.has(widget.id)).map((widget) => [widget.id, widget]))
-  const rawHero = (stored as { hero?: Partial<Preferences['dashboard']['hero']> } | undefined)?.hero
-  const quickNote = typeof (stored as { quickNote?: unknown } | undefined)?.quickNote === 'string'
-    ? ((stored as { quickNote?: string }).quickNote ?? '').slice(0, 2000)
-    : DEFAULT_DASHBOARD_LAYOUT.quickNote
+function normalizeDashboardWidgets(rawWidgets: unknown): Preferences['dashboard']['widgets'] {
+  const list = Array.isArray(rawWidgets) ? rawWidgets : []
+  const byId = new Map(list.filter((widget): widget is { id: string; visible?: boolean; size?: string } => Boolean(widget) && typeof widget === 'object' && typeof (widget as { id?: unknown }).id === 'string' && DASHBOARD_WIDGET_IDS.has((widget as { id: string }).id as never)).map((widget) => [widget.id, widget]))
+  return DEFAULT_DASHBOARD_LAYOUT.widgets.map((widget) => {
+    const found = byId.get(widget.id)
+    const size = found && typeof found.size === 'string' && WIDGET_SIZES.has(found.size as 'sm' | 'md' | 'wide') ? (found.size as 'sm' | 'md' | 'wide') : widget.size
+    return { id: widget.id, visible: found?.visible ?? widget.visible, size }
+  })
+}
+
+function normalizeDashboardHero(rawHero: unknown): Preferences['dashboard']['hero'] {
+  const hero = rawHero && typeof rawHero === 'object' ? rawHero as Partial<Preferences['dashboard']['hero']> : undefined
   return {
-    widgets: DEFAULT_DASHBOARD_LAYOUT.widgets.map((widget) => {
-      const found = byId.get(widget.id)
-      const size = found && WIDGET_SIZES.has(found.size as typeof widget.size) ? found.size : widget.size
-      return { id: widget.id, visible: found?.visible ?? widget.visible, size }
-    }),
-    hero: {
-      enabled: rawHero?.enabled ?? DEFAULT_DASHBOARD_LAYOUT.hero.enabled,
-      title: typeof rawHero?.title === 'string' ? rawHero.title.slice(0, 120) : DEFAULT_DASHBOARD_LAYOUT.hero.title,
-      subtitle: typeof rawHero?.subtitle === 'string' ? rawHero.subtitle.slice(0, 200) : DEFAULT_DASHBOARD_LAYOUT.hero.subtitle,
-      imageId: typeof rawHero?.imageId === 'string' && rawHero.imageId ? rawHero.imageId : null,
-      imageKind: rawHero?.imageKind === 'gallery' || rawHero?.imageKind === 'asset' ? rawHero.imageKind : null,
-      overlay: rawHero?.overlay && HERO_OVERLAYS.has(rawHero.overlay) ? rawHero.overlay : DEFAULT_DASHBOARD_LAYOUT.hero.overlay,
-      overlayIntensity: typeof rawHero?.overlayIntensity === 'number' ? Math.min(100, Math.max(0, Math.round(rawHero.overlayIntensity))) : DEFAULT_DASHBOARD_LAYOUT.hero.overlayIntensity,
-    },
-    quickNote,
+    enabled: hero?.enabled ?? DEFAULT_DASHBOARD_LAYOUT.hero.enabled,
+    title: typeof hero?.title === 'string' ? hero.title.slice(0, 120) : DEFAULT_DASHBOARD_LAYOUT.hero.title,
+    subtitle: typeof hero?.subtitle === 'string' ? hero.subtitle.slice(0, 200) : DEFAULT_DASHBOARD_LAYOUT.hero.subtitle,
+    imageId: typeof hero?.imageId === 'string' && hero.imageId ? hero.imageId : null,
+    imageKind: hero?.imageKind === 'gallery' || hero?.imageKind === 'asset' ? hero.imageKind : null,
+    overlay: hero?.overlay && HERO_OVERLAYS.has(hero.overlay) ? hero.overlay : DEFAULT_DASHBOARD_LAYOUT.hero.overlay,
+    overlayIntensity: typeof hero?.overlayIntensity === 'number' ? Math.min(100, Math.max(0, Math.round(hero.overlayIntensity))) : DEFAULT_DASHBOARD_LAYOUT.hero.overlayIntensity,
   }
+}
+
+function normalizeDashboardLayout(stored: Preferences['dashboard'] | undefined): Preferences['dashboard'] {
+  const raw = stored as (Partial<Preferences['dashboard']> & { savedLayouts?: unknown }) | undefined
+  const quickNote = typeof raw?.quickNote === 'string' ? raw.quickNote.slice(0, 2000) : DEFAULT_DASHBOARD_LAYOUT.quickNote
+  const savedLayoutsRaw = Array.isArray(raw?.savedLayouts) ? raw.savedLayouts : []
+  const savedLayouts = savedLayoutsRaw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const item = entry as unknown as Record<string, unknown>
+    const id = typeof item.id === 'string' && item.id ? item.id : null
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 60) : ''
+    if (!id || !name) return []
+    const createdAt = typeof item.createdAt === 'number' ? item.createdAt : Date.now()
+    const updatedAt = typeof item.updatedAt === 'number' ? item.updatedAt : createdAt
+    return [{
+      id,
+      name,
+      widgets: normalizeDashboardWidgets(item.widgets),
+      hero: normalizeDashboardHero(item.hero),
+      quickNote: typeof item.quickNote === 'string' ? item.quickNote.slice(0, 2000) : '',
+      createdAt,
+      updatedAt,
+    }]
+  }).slice(0, 12)
+  return {
+    widgets: normalizeDashboardWidgets(raw?.widgets),
+    hero: normalizeDashboardHero(raw?.hero),
+    quickNote,
+    savedLayouts,
+  }
+}
+
+function normalizeAccentByArea(raw: unknown): Preferences['accentByArea'] {
+  if (!raw || typeof raw !== 'object') return {}
+  const entries = Object.entries(raw as Record<string, unknown>)
+  const result: Preferences['accentByArea'] = {}
+  for (const [key, value] of entries) {
+    if (AREA_IDS.has(key as never) && ACCENTS.has(value as Preferences['accent'])) {
+      result[key as keyof Preferences['accentByArea']] = value as Preferences['accent']
+    }
+  }
+  return result
 }
 
 function normalizeStoredPreferences(stored: Partial<Preferences> | undefined): Preferences {
   if (!stored) return {
     ...DEFAULT_PREFERENCES,
+    accentByArea: {},
     aiPermissions: { ...DEFAULT_PREFERENCES.aiPermissions },
     dashboard: normalizeDashboardLayout(undefined),
   }
@@ -104,6 +148,7 @@ function normalizeStoredPreferences(stored: Partial<Preferences> | undefined): P
     theme,
     font,
     accent,
+    accentByArea: normalizeAccentByArea((stored as Record<string, unknown>).accentByArea),
     sidebarCollapsed: stored.sidebarCollapsed ?? DEFAULT_PREFERENCES.sidebarCollapsed,
     aiPermissions: { ...DEFAULT_PREFERENCES.aiPermissions, ...stored.aiPermissions },
     dashboard: normalizeDashboardLayout(stored.dashboard),
@@ -115,6 +160,179 @@ export const DEFAULT_SETUP: SetupState = { completed: false, answers: null }
 export const DEFAULT_ROUTINES: RoutinesData = { tasks: [], history: {} }
 export const DEFAULT_AGENDA: AgendaEntry[] = []
 export const DEFAULT_AGENT_MEMORY: AgentMemory = EMPTY_AGENT_MEMORY
+export const DEFAULT_GOALS: Goal[] = []
+export const DEFAULT_HABITS: Habit[] = []
+export const DEFAULT_PROJECTS: Project[] = []
+export const DEFAULT_DATABASES: DatabaseDef[] = []
+export const DEFAULT_FINANCE: FinanceData = { transactions: [] }
+export const DEFAULT_MEDIA: MediaItem[] = []
+
+function normalizeGoals(raw: unknown): Goal[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const item = entry as Record<string, unknown>
+    const id = typeof item.id === 'string' && item.id ? item.id : null
+    const title = typeof item.title === 'string' ? item.title.trim().slice(0, 120) : ''
+    if (!id || !title) return []
+    const status: Goal['status'] = item.status === 'done' || item.status === 'paused' ? item.status : 'active'
+    const progressRaw = typeof item.progress === 'number' ? item.progress : 0
+    const progress = Math.min(100, Math.max(0, Math.round(progressRaw)))
+    return [{
+      id,
+      title,
+      description: typeof item.description === 'string' ? item.description.slice(0, 1000) : '',
+      status,
+      targetDate: typeof item.targetDate === 'string' && item.targetDate ? item.targetDate.slice(0, 10) : null,
+      progress,
+      createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+    }]
+  }).slice(0, 200)
+}
+
+function normalizeHabits(raw: unknown): Habit[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const item = entry as Record<string, unknown>
+    const id = typeof item.id === 'string' && item.id ? item.id : null
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 120) : ''
+    if (!id || !name) return []
+    const cadence: Habit['cadence'] = item.cadence === 'weekly' ? 'weekly' : 'daily'
+    const targetPerWeek = typeof item.targetPerWeek === 'number' ? Math.min(7, Math.max(1, Math.round(item.targetPerWeek))) : (cadence === 'daily' ? 7 : 3)
+    const checkinsRaw = item.checkins && typeof item.checkins === 'object' ? item.checkins as Record<string, unknown> : {}
+    const checkins: Record<string, boolean> = {}
+    for (const [k, v] of Object.entries(checkinsRaw)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v === true) checkins[k] = true
+    }
+    return [{
+      id, name, cadence, targetPerWeek, checkins,
+      archived: item.archived === true,
+      createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+    }]
+  }).slice(0, 300)
+}
+
+function normalizeProjects(raw: unknown): Project[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const item = entry as Record<string, unknown>
+    const id = typeof item.id === 'string' && item.id ? item.id : null
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 120) : ''
+    if (!id || !name) return []
+    const status: Project['status'] = item.status === 'done' || item.status === 'paused' ? item.status : 'active'
+    const tasksRaw = Array.isArray(item.tasks) ? item.tasks : []
+    const tasks = tasksRaw.flatMap((t) => {
+      if (!t || typeof t !== 'object') return []
+      const tt = t as Record<string, unknown>
+      const tid = typeof tt.id === 'string' && tt.id ? tt.id : null
+      const text = typeof tt.text === 'string' ? tt.text.trim().slice(0, 200) : ''
+      if (!tid || !text) return []
+      return [{ id: tid, text, done: tt.done === true }]
+    }).slice(0, 200)
+    return [{
+      id, name,
+      description: typeof item.description === 'string' ? item.description.slice(0, 2000) : '',
+      status,
+      dueDate: typeof item.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate) ? item.dueDate : null,
+      tasks,
+      createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+    }]
+  }).slice(0, 200)
+}
+
+function normalizeDatabases(raw: unknown): DatabaseDef[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const item = entry as Record<string, unknown>
+    const id = typeof item.id === 'string' && item.id ? item.id : null
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 120) : ''
+    if (!id || !name) return []
+    const colsRaw = Array.isArray(item.columns) ? item.columns : []
+    const columns = colsRaw.flatMap((c) => {
+      if (!c || typeof c !== 'object') return []
+      const cc = c as Record<string, unknown>
+      const cid = typeof cc.id === 'string' && cc.id ? cc.id : null
+      const cname = typeof cc.name === 'string' ? cc.name.trim().slice(0, 80) : ''
+      const type = ['text','number','select','date','checkbox'].includes(cc.type as string) ? cc.type as DatabaseDef['columns'][number]['type'] : 'text'
+      if (!cid || !cname) return []
+      const options = Array.isArray(cc.options) ? cc.options.filter((o): o is string => typeof o === 'string').map((o) => o.slice(0, 60)).slice(0, 50) : undefined
+      return [{ id: cid, name: cname, type, ...(options ? { options } : {}) }]
+    }).slice(0, 30)
+    const colIds = new Set(columns.map((c) => c.id))
+    const rowsRaw = Array.isArray(item.rows) ? item.rows : []
+    const rows = rowsRaw.flatMap((r) => {
+      if (!r || typeof r !== 'object') return []
+      const rr = r as Record<string, unknown>
+      const rid = typeof rr.id === 'string' && rr.id ? rr.id : null
+      if (!rid) return []
+      const cellsRaw = rr.cells && typeof rr.cells === 'object' ? rr.cells as Record<string, unknown> : {}
+      const cells: DatabaseDef['rows'][number]['cells'] = {}
+      for (const [k, v] of Object.entries(cellsRaw)) {
+        if (!colIds.has(k)) continue
+        if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) cells[k] = v as string | number | boolean | null
+      }
+      return [{ id: rid, cells }]
+    }).slice(0, 500)
+    return [{
+      id, name,
+      description: typeof item.description === 'string' ? item.description.slice(0, 1000) : '',
+      columns, rows,
+      createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+    }]
+  }).slice(0, 50)
+}
+
+function normalizeFinance(raw: unknown): FinanceData {
+  if (!raw || typeof raw !== 'object') return { transactions: [] }
+  const obj = raw as Record<string, unknown>
+  const txRaw = Array.isArray(obj.transactions) ? obj.transactions : []
+  const transactions = txRaw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const t = entry as Record<string, unknown>
+    const id = typeof t.id === 'string' && t.id ? t.id : null
+    if (!id) return []
+    const kind: FinanceData['transactions'][number]['kind'] = t.kind === 'income' ? 'income' : 'expense'
+    const amountCents = typeof t.amountCents === 'number' && Number.isFinite(t.amountCents) ? Math.max(0, Math.round(t.amountCents)) : 0
+    const date = typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : new Date().toISOString().slice(0, 10)
+    return [{
+      id, kind, amountCents,
+      category: typeof t.category === 'string' ? t.category.slice(0, 60) : 'Outros',
+      note: typeof t.note === 'string' ? t.note.slice(0, 200) : '',
+      date,
+      createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
+    }]
+  }).slice(0, 2000)
+  return { transactions }
+}
+
+function normalizeMedia(raw: unknown): MediaItem[] {
+  if (!Array.isArray(raw)) return []
+  const kinds = new Set(['music','video','podcast','book','article','other'])
+  const statuses = new Set(['planned','doing','done'])
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const item = entry as Record<string, unknown>
+    const id = typeof item.id === 'string' && item.id ? item.id : null
+    const title = typeof item.title === 'string' ? item.title.trim().slice(0, 160) : ''
+    if (!id || !title) return []
+    const kind = kinds.has(item.kind as string) ? item.kind as MediaItem['kind'] : 'other'
+    const status = statuses.has(item.status as string) ? item.status as MediaItem['status'] : 'planned'
+    const url = typeof item.url === 'string' ? item.url.slice(0, 1000) : ''
+    return [{
+      id, title, kind, url, status,
+      notes: typeof item.notes === 'string' ? item.notes.slice(0, 2000) : '',
+      createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+    }]
+  }).slice(0, 500)
+}
 
 export interface PersistedData {
   pages: Page[]
@@ -125,6 +343,12 @@ export interface PersistedData {
   agenda: AgendaEntry[]
   agentMemory: AgentMemory
   agentChat: AgentMessage[]
+  goals: Goal[]
+  habits: Habit[]
+  projects: Project[]
+  databases: DatabaseDef[]
+  finance: FinanceData
+  media: MediaItem[]
   preferences: Preferences
   setup: SetupState
 }
@@ -146,7 +370,8 @@ export async function loadAll(): Promise<PersistedData> {
 
   const [
     pages, blocks, assets, setupRecord, suggestionRecord, routineRecord,
-    agendaRecord, memoryRecord, chatRecord,
+    agendaRecord, memoryRecord, chatRecord, goalsRecord,
+    habitsRecord, projectsRecord, databasesRecord, financeRecord, mediaRecord,
   ] = await Promise.all([
     db.pages.toArray(),
     db.blocks.toArray(),
@@ -157,6 +382,12 @@ export async function loadAll(): Promise<PersistedData> {
     db.settings.get('agenda'),
     db.settings.get('agent-memory'),
     db.settings.get('agent-chat'),
+    db.settings.get('goals'),
+    db.settings.get('habits'),
+    db.settings.get('projects'),
+    db.settings.get('databases'),
+    db.settings.get('finance'),
+    db.settings.get('media'),
   ])
   return {
     pages,
@@ -176,6 +407,12 @@ export async function loadAll(): Promise<PersistedData> {
     agenda: normalizeAgenda(agendaRecord?.value),
     agentMemory: normalizeAgentMemory(memoryRecord?.value),
     agentChat: normalizeAgentChat(chatRecord?.value),
+    goals: normalizeGoals(goalsRecord?.value),
+    habits: normalizeHabits(habitsRecord?.value),
+    projects: normalizeProjects(projectsRecord?.value),
+    databases: normalizeDatabases(databasesRecord?.value),
+    finance: normalizeFinance(financeRecord?.value),
+    media: normalizeMedia(mediaRecord?.value),
     preferences,
     setup: { ...DEFAULT_SETUP, ...(setupRecord?.value as Partial<SetupState> | undefined) },
   }
@@ -230,6 +467,12 @@ export async function replaceAll(data: PersistedData): Promise<void> {
         { key: 'agenda', value: data.agenda },
         { key: 'agent-memory', value: data.agentMemory },
         { key: 'agent-chat', value: data.agentChat },
+        { key: 'goals', value: data.goals },
+        { key: 'habits', value: data.habits },
+        { key: 'projects', value: data.projects },
+        { key: 'databases', value: data.databases },
+        { key: 'finance', value: data.finance },
+        { key: 'media', value: data.media },
       ]),
     ])
   })

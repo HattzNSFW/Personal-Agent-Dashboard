@@ -5,10 +5,16 @@ import type {
   BackupFile,
   Block,
   BlockType,
+  DatabaseDef,
+  FinanceData,
+  Goal,
+  Habit,
   ID,
+  MediaItem,
   Page,
   Preferences,
   Priority,
+  Project,
   RoutinesData,
   SetupAnswers,
   WorkspacePlanItem,
@@ -31,7 +37,13 @@ import { localChartProposal } from '../services/aiClient'
 import {
   DEFAULT_AGENDA,
   DEFAULT_AGENT_MEMORY,
+  DEFAULT_DATABASES,
+  DEFAULT_FINANCE,
+  DEFAULT_GOALS,
+  DEFAULT_HABITS,
+  DEFAULT_MEDIA,
   DEFAULT_PREFERENCES,
+  DEFAULT_PROJECTS,
   DEFAULT_ROUTINES,
   DEFAULT_SETUP,
   deleteAsset,
@@ -60,6 +72,12 @@ const initialState: WorkspaceState = {
   agenda: DEFAULT_AGENDA,
   agentMemory: DEFAULT_AGENT_MEMORY,
   agentChat: initialAgentChat(),
+  goals: [],
+  habits: [],
+  projects: [],
+  databases: [],
+  finance: DEFAULT_FINANCE,
+  media: [],
   preferences: DEFAULT_PREFERENCES,
   setup: DEFAULT_SETUP,
 }
@@ -118,6 +136,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           agenda: data.agenda,
           agentMemory: data.agentMemory,
           agentChat: data.agentChat,
+          goals: data.goals,
+          habits: data.habits,
+          projects: data.projects,
+          databases: data.databases,
+          finance: data.finance,
+          media: data.media,
           preferences: data.preferences,
           setup: data.setup,
         }))
@@ -178,6 +202,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       agenda: DEFAULT_AGENDA,
       agentMemory: DEFAULT_AGENT_MEMORY,
       agentChat: initialAgentChat(),
+      goals: DEFAULT_GOALS,
+      habits: DEFAULT_HABITS,
+      projects: DEFAULT_PROJECTS,
+      databases: DEFAULT_DATABASES,
+      finance: DEFAULT_FINANCE,
+      media: DEFAULT_MEDIA,
       preferences: DEFAULT_PREFERENCES,
       setup: DEFAULT_SETUP,
     }))
@@ -497,6 +527,192 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     notify('Compromisso removido da agenda.')
   }, [apply, persist, notify])
 
+  const createGoal = useCallback((input: { title: string; description?: string; targetDate?: string | null }) => {
+    const now = Date.now()
+    const goal: Goal = {
+      id: createId(),
+      title: input.title.trim().slice(0, 120) || 'Novo objetivo',
+      description: (input.description ?? '').slice(0, 1000),
+      status: 'active',
+      targetDate: input.targetDate ?? null,
+      progress: 0,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const goals = apply((current) => ({ ...current, goals: [goal, ...current.goals] })).goals
+    persist(putSetting('goals', goals))
+    return goal.id
+  }, [apply, persist])
+
+  const updateGoal = useCallback((id: ID, patch: Partial<Pick<Goal, 'title' | 'description' | 'status' | 'targetDate' | 'progress'>>) => {
+    const goals = apply((current) => ({
+      ...current,
+      goals: current.goals.map((goal) => goal.id === id ? {
+        ...goal,
+        ...patch,
+        title: patch.title !== undefined ? patch.title.trim().slice(0, 120) || goal.title : goal.title,
+        description: patch.description !== undefined ? patch.description.slice(0, 1000) : goal.description,
+        progress: patch.progress !== undefined ? Math.min(100, Math.max(0, Math.round(patch.progress))) : goal.progress,
+        updatedAt: Date.now(),
+      } : goal),
+    })).goals
+    persist(putSetting('goals', goals))
+  }, [apply, persist])
+
+  const deleteGoal = useCallback((id: ID) => {
+    const goals = apply((current) => ({ ...current, goals: current.goals.filter((goal) => goal.id !== id) })).goals
+    persist(putSetting('goals', goals))
+  }, [apply, persist])
+
+  const createHabit = useCallback((input: { name: string; cadence?: Habit['cadence']; targetPerWeek?: number }) => {
+    const now = Date.now()
+    const habit: Habit = { id: createId(), name: input.name.trim().slice(0, 120) || 'Novo hábito', cadence: input.cadence ?? 'daily', targetPerWeek: Math.min(7, Math.max(1, Math.round(input.targetPerWeek ?? (input.cadence === 'weekly' ? 3 : 7)))), checkins: {}, archived: false, createdAt: now, updatedAt: now }
+    const habits = apply((current) => ({ ...current, habits: [habit, ...current.habits] })).habits
+    persist(putSetting('habits', habits))
+    return habit.id
+  }, [apply, persist])
+
+  const updateHabit = useCallback((id: ID, patch: Partial<Pick<Habit, 'name' | 'cadence' | 'targetPerWeek' | 'archived'>>) => {
+    const habits = apply((current) => ({ ...current, habits: current.habits.map((h) => h.id === id ? { ...h, ...patch, name: patch.name !== undefined ? patch.name.trim().slice(0, 120) || h.name : h.name, targetPerWeek: patch.targetPerWeek !== undefined ? Math.min(7, Math.max(1, Math.round(patch.targetPerWeek))) : h.targetPerWeek, updatedAt: Date.now() } : h) })).habits
+    persist(putSetting('habits', habits))
+  }, [apply, persist])
+
+  const toggleHabitCheckin = useCallback((id: ID, dateKey: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return
+    const habits = apply((current) => ({ ...current, habits: current.habits.map((h) => {
+      if (h.id !== id) return h
+      const checkins = { ...h.checkins }
+      if (checkins[dateKey]) delete checkins[dateKey]; else checkins[dateKey] = true
+      return { ...h, checkins, updatedAt: Date.now() }
+    }) })).habits
+    persist(putSetting('habits', habits))
+  }, [apply, persist])
+
+  const deleteHabit = useCallback((id: ID) => {
+    const habits = apply((current) => ({ ...current, habits: current.habits.filter((h) => h.id !== id) })).habits
+    persist(putSetting('habits', habits))
+  }, [apply, persist])
+
+  const createProject = useCallback((input: { name: string; description?: string; dueDate?: string | null }) => {
+    const now = Date.now()
+    const project: Project = { id: createId(), name: input.name.trim().slice(0, 120) || 'Novo projeto', description: (input.description ?? '').slice(0, 2000), status: 'active', dueDate: input.dueDate ?? null, tasks: [], createdAt: now, updatedAt: now }
+    const projects = apply((current) => ({ ...current, projects: [project, ...current.projects] })).projects
+    persist(putSetting('projects', projects))
+    return project.id
+  }, [apply, persist])
+
+  const updateProject = useCallback((id: ID, patch: Partial<Pick<Project, 'name' | 'description' | 'status' | 'dueDate'>>) => {
+    const projects = apply((current) => ({ ...current, projects: current.projects.map((p) => p.id === id ? { ...p, ...patch, name: patch.name !== undefined ? patch.name.trim().slice(0, 120) || p.name : p.name, description: patch.description !== undefined ? patch.description.slice(0, 2000) : p.description, updatedAt: Date.now() } : p) })).projects
+    persist(putSetting('projects', projects))
+  }, [apply, persist])
+
+  const addProjectTask = useCallback((projectId: ID, text: string) => {
+    const trimmed = text.trim().slice(0, 200)
+    if (!trimmed) return
+    const projects = apply((current) => ({ ...current, projects: current.projects.map((p) => p.id === projectId ? { ...p, tasks: [...p.tasks, { id: createId(), text: trimmed, done: false }].slice(0, 200), updatedAt: Date.now() } : p) })).projects
+    persist(putSetting('projects', projects))
+  }, [apply, persist])
+
+  const toggleProjectTask = useCallback((projectId: ID, taskId: ID) => {
+    const projects = apply((current) => ({ ...current, projects: current.projects.map((p) => p.id === projectId ? { ...p, tasks: p.tasks.map((t) => t.id === taskId ? { ...t, done: !t.done } : t), updatedAt: Date.now() } : p) })).projects
+    persist(putSetting('projects', projects))
+  }, [apply, persist])
+
+  const deleteProjectTask = useCallback((projectId: ID, taskId: ID) => {
+    const projects = apply((current) => ({ ...current, projects: current.projects.map((p) => p.id === projectId ? { ...p, tasks: p.tasks.filter((t) => t.id !== taskId), updatedAt: Date.now() } : p) })).projects
+    persist(putSetting('projects', projects))
+  }, [apply, persist])
+
+  const deleteProject = useCallback((id: ID) => {
+    const projects = apply((current) => ({ ...current, projects: current.projects.filter((p) => p.id !== id) })).projects
+    persist(putSetting('projects', projects))
+  }, [apply, persist])
+
+  const createDatabase = useCallback((input: { name: string; description?: string }) => {
+    const now = Date.now()
+    const dbDef: DatabaseDef = { id: createId(), name: input.name.trim().slice(0, 120) || 'Nova base', description: (input.description ?? '').slice(0, 1000), columns: [{ id: createId(), name: 'Nome', type: 'text' }], rows: [], createdAt: now, updatedAt: now }
+    const databases = apply((current) => ({ ...current, databases: [dbDef, ...current.databases] })).databases
+    persist(putSetting('databases', databases))
+    return dbDef.id
+  }, [apply, persist])
+
+  const updateDatabase = useCallback((id: ID, patch: Partial<Pick<DatabaseDef, 'name' | 'description'>>) => {
+    const databases = apply((current) => ({ ...current, databases: current.databases.map((d) => d.id === id ? { ...d, ...patch, name: patch.name !== undefined ? patch.name.trim().slice(0, 120) || d.name : d.name, description: patch.description !== undefined ? patch.description.slice(0, 1000) : d.description, updatedAt: Date.now() } : d) })).databases
+    persist(putSetting('databases', databases))
+  }, [apply, persist])
+
+  const deleteDatabase = useCallback((id: ID) => {
+    const databases = apply((current) => ({ ...current, databases: current.databases.filter((d) => d.id !== id) })).databases
+    persist(putSetting('databases', databases))
+  }, [apply, persist])
+
+  const addDatabaseColumn = useCallback((dbId: ID, input: { name: string; type: DatabaseDef['columns'][number]['type']; options?: string[] }) => {
+    const databases = apply((current) => ({ ...current, databases: current.databases.map((d) => {
+      if (d.id !== dbId || d.columns.length >= 30) return d
+      const col = { id: createId(), name: input.name.trim().slice(0, 80) || 'Coluna', type: input.type, ...(input.options ? { options: input.options.slice(0, 50) } : {}) }
+      return { ...d, columns: [...d.columns, col], updatedAt: Date.now() }
+    }) })).databases
+    persist(putSetting('databases', databases))
+  }, [apply, persist])
+
+  const removeDatabaseColumn = useCallback((dbId: ID, columnId: ID) => {
+    const databases = apply((current) => ({ ...current, databases: current.databases.map((d) => {
+      if (d.id !== dbId) return d
+      const columns = d.columns.filter((c) => c.id !== columnId)
+      const rows = d.rows.map((r) => { const cells = { ...r.cells }; delete cells[columnId]; return { ...r, cells } })
+      return { ...d, columns, rows, updatedAt: Date.now() }
+    }) })).databases
+    persist(putSetting('databases', databases))
+  }, [apply, persist])
+
+  const addDatabaseRow = useCallback((dbId: ID) => {
+    const databases = apply((current) => ({ ...current, databases: current.databases.map((d) => d.id === dbId && d.rows.length < 500 ? { ...d, rows: [...d.rows, { id: createId(), cells: {} }], updatedAt: Date.now() } : d) })).databases
+    persist(putSetting('databases', databases))
+  }, [apply, persist])
+
+  const updateDatabaseCell = useCallback((dbId: ID, rowId: ID, columnId: ID, value: string | number | boolean | null) => {
+    const databases = apply((current) => ({ ...current, databases: current.databases.map((d) => {
+      if (d.id !== dbId) return d
+      return { ...d, rows: d.rows.map((r) => r.id === rowId ? { ...r, cells: { ...r.cells, [columnId]: value } } : r), updatedAt: Date.now() }
+    }) })).databases
+    persist(putSetting('databases', databases))
+  }, [apply, persist])
+
+  const deleteDatabaseRow = useCallback((dbId: ID, rowId: ID) => {
+    const databases = apply((current) => ({ ...current, databases: current.databases.map((d) => d.id === dbId ? { ...d, rows: d.rows.filter((r) => r.id !== rowId), updatedAt: Date.now() } : d) })).databases
+    persist(putSetting('databases', databases))
+  }, [apply, persist])
+
+  const addFinanceTransaction = useCallback((input: { kind: FinanceData['transactions'][number]['kind']; amountCents: number; category: string; note?: string; date: string }) => {
+    const tx: FinanceData['transactions'][number] = { id: createId(), kind: input.kind, amountCents: Math.max(0, Math.round(input.amountCents)), category: input.category.trim().slice(0, 60) || 'Outros', note: (input.note ?? '').slice(0, 200), date: input.date, createdAt: Date.now() }
+    const finance = apply((current) => ({ ...current, finance: { transactions: [tx, ...current.finance.transactions].slice(0, 2000) } })).finance
+    persist(putSetting('finance', finance))
+    return tx.id
+  }, [apply, persist])
+
+  const deleteFinanceTransaction = useCallback((id: ID) => {
+    const finance = apply((current) => ({ ...current, finance: { transactions: current.finance.transactions.filter((t) => t.id !== id) } })).finance
+    persist(putSetting('finance', finance))
+  }, [apply, persist])
+
+  const createMediaItem = useCallback((input: { title: string; kind: MediaItem['kind']; url?: string; status?: MediaItem['status']; notes?: string }) => {
+    const now = Date.now()
+    const item: MediaItem = { id: createId(), title: input.title.trim().slice(0, 160) || 'Sem título', kind: input.kind, url: (input.url ?? '').slice(0, 1000), status: input.status ?? 'planned', notes: (input.notes ?? '').slice(0, 2000), createdAt: now, updatedAt: now }
+    const media = apply((current) => ({ ...current, media: [item, ...current.media].slice(0, 500) })).media
+    persist(putSetting('media', media))
+    return item.id
+  }, [apply, persist])
+
+  const updateMediaItem = useCallback((id: ID, patch: Partial<Pick<MediaItem, 'title' | 'kind' | 'url' | 'status' | 'notes'>>) => {
+    const media = apply((current) => ({ ...current, media: current.media.map((m) => m.id === id ? { ...m, ...patch, title: patch.title !== undefined ? patch.title.trim().slice(0, 160) || m.title : m.title, url: patch.url !== undefined ? patch.url.slice(0, 1000) : m.url, notes: patch.notes !== undefined ? patch.notes.slice(0, 2000) : m.notes, updatedAt: Date.now() } : m) })).media
+    persist(putSetting('media', media))
+  }, [apply, persist])
+
+  const deleteMediaItem = useCallback((id: ID) => {
+    const media = apply((current) => ({ ...current, media: current.media.filter((m) => m.id !== id) })).media
+    persist(putSetting('media', media))
+  }, [apply, persist])
+
   const setAgentChat = useCallback((messages: AgentMessage[]) => {
     const chat = messages.slice(-200)
     apply((current) => ({ ...current, agentChat: chat }), { history: false })
@@ -615,6 +831,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         agenda: data.agenda,
         agentMemory: data.agentMemory,
         agentChat: data.agentChat,
+        goals: data.goals,
+        habits: data.habits,
+        projects: data.projects,
+        databases: data.databases,
+        finance: data.finance,
+        media: data.media,
       },
     }
   }, [])
@@ -638,6 +860,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       agenda: backup.data.agenda ?? DEFAULT_AGENDA,
       agentMemory: backup.data.agentMemory ?? DEFAULT_AGENT_MEMORY,
       agentChat: backup.data.agentChat ?? initialAgentChat(),
+      goals: backup.data.goals ?? DEFAULT_GOALS,
+      habits: backup.data.habits ?? DEFAULT_HABITS,
+      projects: backup.data.projects ?? DEFAULT_PROJECTS,
+      databases: backup.data.databases ?? DEFAULT_DATABASES,
+      finance: backup.data.finance ?? DEFAULT_FINANCE,
+      media: backup.data.media ?? DEFAULT_MEDIA,
       preferences: { ...DEFAULT_PREFERENCES, ...backup.data.preferences },
       setup: { ...DEFAULT_SETUP, ...backup.data.setup },
     }
@@ -652,6 +880,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       agenda: data.agenda,
       agentMemory: data.agentMemory,
       agentChat: data.agentChat,
+      goals: data.goals,
+      habits: data.habits,
+      projects: data.projects,
+      databases: data.databases,
+      finance: data.finance,
+      media: data.media,
       preferences: data.preferences,
       setup: data.setup,
     }))
@@ -664,6 +898,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       putSetting('agenda', snapshotState.agenda),
       putSetting('agent-memory', snapshotState.agentMemory),
       putSetting('agent-chat', snapshotState.agentChat),
+      putSetting('goals', snapshotState.goals),
+      putSetting('habits', snapshotState.habits),
+      putSetting('projects', snapshotState.projects),
+      putSetting('databases', snapshotState.databases),
+      putSetting('finance', snapshotState.finance),
+      putSetting('media', snapshotState.media),
       putSetting('preferences', snapshotState.preferences),
       putSetting('setup', snapshotState.setup),
       putSetting('ai-suggestions', snapshotState.aiSuggestions),
@@ -716,6 +956,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     addAgendaEntry,
     updateAgendaEntry,
     deleteAgendaEntry,
+    createGoal,
+    updateGoal,
+    deleteGoal,
+    createHabit,
+    updateHabit,
+    toggleHabitCheckin,
+    deleteHabit,
+    createProject,
+    updateProject,
+    addProjectTask,
+    toggleProjectTask,
+    deleteProjectTask,
+    deleteProject,
+    createDatabase,
+    updateDatabase,
+    deleteDatabase,
+    addDatabaseColumn,
+    removeDatabaseColumn,
+    addDatabaseRow,
+    updateDatabaseCell,
+    deleteDatabaseRow,
+    addFinanceTransaction,
+    deleteFinanceTransaction,
+    createMediaItem,
+    updateMediaItem,
+    deleteMediaItem,
     setAgentChat,
     setAgentMemory,
     deleteBlock,
@@ -734,7 +1000,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     deletePage, toggleFavorite, movePageAction, nudgePageAction, createBlock, updateBlock,
     updateChartWithAI, completeTask, setBlockPriority, resolveAISuggestion,
     addRoutine, updateRoutine, deleteRoutine, toggleRoutineDone,
-    addAgendaEntry, updateAgendaEntry, deleteAgendaEntry, setAgentChat, setAgentMemory,
+    addAgendaEntry, updateAgendaEntry, deleteAgendaEntry, createGoal, updateGoal, deleteGoal, createHabit, updateHabit, toggleHabitCheckin, deleteHabit, createProject, updateProject, addProjectTask, toggleProjectTask, deleteProjectTask, deleteProject, createDatabase, updateDatabase, deleteDatabase, addDatabaseColumn, removeDatabaseColumn, addDatabaseRow, updateDatabaseCell, deleteDatabaseRow, addFinanceTransaction, deleteFinanceTransaction, createMediaItem, updateMediaItem, deleteMediaItem, setAgentChat, setAgentMemory,
     deleteBlock, nudgeBlock, moveBlock, addAsset, removeAsset, exportBackup, importBackup, notify,
     undo, redo,
   ])

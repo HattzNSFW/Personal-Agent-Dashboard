@@ -101,6 +101,37 @@
   font-size: 12px;
 }
 
+.area-accent-grid {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.area-accent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  font-size: 12.5px;
+}
+
+.area-accent-row span {
+  color: var(--text-secondary);
+}
+
+.area-accent-row select {
+  min-width: 160px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
 .font-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

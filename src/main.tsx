@@ -14,6 +14,7 @@ import './styles/settings.css'
 import './styles/routines.css'
 import './styles/agenda.css'
 import './styles/agent.css'
+import './styles/modules.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Elemento #root não encontrado.')
