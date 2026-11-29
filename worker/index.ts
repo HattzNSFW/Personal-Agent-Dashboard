@@ -111,7 +111,7 @@ export default {
     if (!apiKey) {
       return json({ error: 'A Personal AI ainda não está configurada neste serviço.' }, 503, headers)
     }
-    if (apiKey.length < 20 || /[\u0000-\u001F]/.test(apiKey)) {
+    if (apiKey.length < 20 || !/^gsk_[A-Za-z0-9_-]+$/.test(apiKey)) {
       return json({ error: 'A chave da Personal AI foi cadastrada com um valor inválido. Cadastre o segredo novamente.' }, 503, headers)
     }
     const model = (env.AI_MODEL ?? DEFAULT_MODEL).trim() || DEFAULT_MODEL
