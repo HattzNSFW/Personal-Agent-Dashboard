@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { LockKeyhole, Send, Settings2, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
 import type {
-  AISuggestion, AgentTone, Block, ChartKind, ID, Page, Priority,
+  AgentTone, Block, ChartKind, ID, Page, Priority,
 } from '../../types/domain'
 import { makeChatMessage, type AgentMessage, type AgentProposal } from '../../lib/agent'
 import {
@@ -33,14 +33,7 @@ const CHART_LABELS: Record<ChartKind, string> = {
   manual: 'Valores manuais',
 }
 
-const QUICK_PROMPTS = [
-  'Adicione tarefa revisar relatório com prioridade alta',
-  'Agende reunião amanhã às 14h',
-  'Quais horários estão livres amanhã?',
-  'Relatórios vão em Trabalho',
-  'Onde vai isso?',
-  'Fale de forma direta',
-]
+
 
 export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
   const { state, actions } = useWorkspace()
@@ -49,7 +42,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
   const [introStep, setIntroStep] = useState<IntroStep>('idle')
   const [status, setStatus] = useState<AIStatus>({ available: false, reason: 'Verificando a IA…' })
   const [input, setInput] = useState('')
-  const [deleteFor, setDeleteFor] = useState<AISuggestion | null>(null)
   const [clearChatOpen, setClearChatOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const chatEndRef = useRef<HTMLDivElement>(null)
@@ -272,9 +264,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
     .filter((block) => block.type === 'chart')
     .map((block) => ({ block, page: pageMap.get(block.pageId) }))
     .filter((entry): entry is { block: Block; page: Page } => Boolean(entry.page))
-  const suggestions = state.aiSuggestions.filter((item) =>
-    state.blocks.some((block) => block.id === item.blockId),
-  )
 
   return createPortal(
     <>
@@ -308,11 +297,14 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
 
         {tab === 'chat' ? (
           <div className="ai-panel__chat">
-            <div className="ai-chat__status">
+            <div className={`ai-chat__status ${status.available ? 'is-ready' : 'is-unavailable'}`}>
               <span className="ai-status__icon"><Sparkles size={18} /></span>
-              <div>
-                <strong>{status.available ? 'Personal AI pronta' : 'Personal AI indisponível'}</strong>
-                <p>{status.reason ?? 'Conversando com a Personal AI.'}</p>
+              <div className="ai-chat__status-copy">
+                <div className="ai-chat__status-title">
+                  <strong>Personal AI</strong>
+                  <span className={`ai-chat__status-dot ${status.available ? 'is-on' : ''}`} aria-hidden="true" />
+                </div>
+                <p>{status.reason ?? 'Converse naturalmente e confirme antes de qualquer mudança.'}</p>
               </div>
             </div>
 
@@ -352,14 +344,19 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
               </div>
             ) : (
               <>
-                <div className="ai-chat__quick">
-                  {QUICK_PROMPTS.map((prompt) => (
-                    <button key={prompt} type="button" onClick={() => void askAgent(prompt)}>{prompt}</button>
-                  ))}
-                </div>
                 <div className="ai-chat__log" aria-live="polite">
-                  {chat.map((message) => (
-                    <div key={message.id} className={`ai-chat__message ai-chat__message--${message.role}`}>
+                  {chat.length === 0 && (
+                    <div className="ai-chat__empty">
+                      <span className="ai-chat__empty-icon"><Sparkles size={18} /></span>
+                      <p>Converse comigo para organizar tarefas, rotinas, agenda e ideias. Eu sempre peço confirmação antes de mudar algo.</p>
+                    </div>
+                  )}
+                  {chat.map((message, index) => (
+                    <div
+                      key={message.id}
+                      className={`ai-chat__message ai-chat__message--${message.role}`}
+                      style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
+                    >
                       <span className="ai-chat__role">{message.role === 'user' ? 'Você' : 'Personal AI'}</span>
                       <div className="ai-chat__bubble">{message.text}</div>
                       {message.proposals?.map((proposal) => (
@@ -464,46 +461,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
             </section>
 
             <section className="ai-panel__section">
-              <h3>Sugestões do Personal AI</h3>
-              <p>
-                Ao concluir uma checklist, a cópia vai para “Concluídas” e o app sugere apagar o
-                original. Nada é removido sem sua confirmação.
-              </p>
-              {suggestions.length ? (
-                <div className="ai-suggestion-list">
-                  {suggestions.map((suggestion) => {
-                    const source = pageMap.get(suggestion.sourcePageId)
-                    const destination = pageMap.get(suggestion.destinationPageId)
-                    return (
-                      <div className="ai-suggestion" key={suggestion.id}>
-                        <div>
-                          <strong>{suggestion.text || 'Tarefa sem descrição'}</strong>
-                          <small>
-                            {source?.icon} {source?.title} → {destination?.icon} {destination?.title}
-                          </small>
-                        </div>
-                        <div className="ai-suggestion__actions">
-                          <button type="button" onClick={() => actions.resolveAISuggestion(suggestion.id, false)}>
-                            Manter
-                          </button>
-                          <button
-                            type="button"
-                            className="ai-suggestion__danger"
-                            onClick={() => setDeleteFor(suggestion)}
-                          >
-                            Apagar
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <p className="ai-panel__note">Nenhuma sugestão pendente.</p>
-              )}
-            </section>
-
-            <section className="ai-panel__section">
               <h3>Gráficos do espaço</h3>
               <p>
                 Os gráficos leem apenas a página de cada bloco e suas subpáginas. Os checklists de
@@ -549,17 +506,6 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
         )}
       </aside>
     </div>
-    <ConfirmDialog
-      open={deleteFor !== null}
-      title="Apagar tarefa original?"
-      description={`“${deleteFor?.text || 'Tarefa'}” já foi copiada para “Concluídas”. O original será removido permanentemente; a cópia será mantida.`}
-      confirmLabel="Apagar original"
-      onCancel={() => setDeleteFor(null)}
-      onConfirm={() => {
-        if (deleteFor) actions.resolveAISuggestion(deleteFor.id, true)
-        setDeleteFor(null)
-      }}
-    />
     <ConfirmDialog
       open={clearChatOpen}
       title="Limpar conversa?"
