@@ -1,0 +1,9 @@
+node_modules
+dist
+*.local
+.DS_Store
+*.tsbuildinfo
+coverage
+
+# Configuração local do Cloudflare Worker (mantida fora do repositório).
+worker/wrangler.toml

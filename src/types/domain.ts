@@ -1,0 +1,273 @@
+export type ID = string
+
+export type DetailLevel = 1 | 2 | 3 | 4 | 5
+
+export type ThemeName = 'dark' | 'light' | 'midnight' | 'pearl' | 'lavender' | 'sage'
+
+/** 1 = padrão, 3 = mais alta. */
+export type Priority = 1 | 2 | 3
+
+export type ChartKind = 'tasks' | 'spaces' | 'activity' | 'routines' | 'manual'
+
+export type BlockType =
+  | 'paragraph'
+  | 'heading'
+  | 'subheading'
+  | 'bulleted'
+  | 'numbered'
+  | 'todo'
+  | 'divider'
+  | 'callout'
+  | 'image'
+  | 'file'
+  | 'link'
+  | 'table'
+  | 'quote'
+  | 'code'
+  | 'chart'
+  | 'calendar'
+
+export type CalloutTone = 'info' | 'idea' | 'warning' | 'success'
+
+/**
+ * Blocks are deliberately stored in one flat, typed record. Each block type uses
+ * the fields it needs; `text` is always present to keep rendering and search simple.
+ */
+export interface Block {
+  id: ID
+  pageId: ID
+  type: BlockType
+  order: number
+  text: string
+  checked?: boolean
+  /** True while the block is still an untouched preset; excluded from stats. */
+  example?: boolean
+  priority?: Priority
+  url?: string
+  assetId?: ID | null
+  caption?: string
+  language?: string
+  rows?: string[][]
+  tone?: CalloutTone
+  createdAt: number
+  updatedAt: number
+}
+
+export interface AISuggestion {
+  id: ID
+  kind: 'delete-completed-source'
+  blockId: ID
+  sourcePageId: ID
+  destinationPageId: ID
+  text: string
+  createdAt: number
+}
+
+export type RecurrenceKind = 'daily' | 'weekly' | 'interval'
+
+/** Uma rotina não é um bloco: ela se repete e guarda conclusões por data. */
+export interface RecurringTask {
+  id: ID
+  text: string
+  priority: Priority
+  recurrence: RecurrenceKind
+  /** 0 = domingo, 6 = sábado. Usado apenas em `weekly`. */
+  weekdays: number[]
+  /** Usado apenas em `interval`. */
+  intervalDays: number
+  /** Data-âncora (AAAA-MM-DD) do ciclo. */
+  startDate: string
+  createdAt: number
+  updatedAt: number
+}
+
+export interface RoutinesData {
+  tasks: RecurringTask[]
+  /** Cada data guarda os ids das rotinas concluídas naquele dia. */
+  history: Record<string, string[]>
+}
+
+/** Compromisso com data, horário de início e duração. Nada é sincronizado. */
+export interface AgendaEntry {
+  id: ID
+  title: string
+  /** AAAA-MM-DD */
+  date: string
+  /** HH:mm */
+  start: string
+  /** HH:mm */
+  end: string
+  pageId: ID | null
+  notes: string
+  createdAt: number
+  updatedAt: number
+}
+
+export interface AgentFact {
+  id: ID
+  text: string
+  createdAt: number
+}
+
+/** Regra local do tipo “isso sempre fica em Tal página”. */
+export interface AgentRoute {
+  id: ID
+  keywords: string[]
+  pageId: ID
+  createdAt: number
+}
+
+export type AgentTone = 'friendly' | 'direct' | 'detailed'
+
+export interface AgentMemory {
+  facts: AgentFact[]
+  routes: AgentRoute[]
+  /** Janela padrão usada para calcular horários livres. */
+  window: { start: string; end: string }
+  /** Estilo de conversa escolhido pelo usuário. */
+  tone: AgentTone
+  /** Já passou pela apresentação inicial no chat. */
+  introSeen: boolean
+}
+
+export type AgentProposalKind =
+  | 'create-page'
+  | 'create-task'
+  | 'create-routine'
+  | 'set-priority'
+  | 'complete-task'
+  | 'update-chart'
+  | 'create-block'
+  | 'update-property'
+  | 'create-agenda-entry'
+  | 'delete-agenda-entry'
+  | 'remember-fact'
+  | 'add-route'
+  | 'forget-fact'
+  | 'forget-route'
+  | 'set-work-window'
+  | 'set-tone'
+
+export interface AgentProposal {
+  id: ID
+  kind: AgentProposalKind
+  description: string
+  requiresApproval: true
+  payload: Record<string, unknown>
+  status?: 'pending' | 'applied' | 'dismissed'
+}
+
+export interface AgentMessage {
+  id: ID
+  role: 'user' | 'agent'
+  text: string
+  proposals?: AgentProposal[]
+  createdAt: number
+}
+
+export interface PageProperty {
+  id: ID
+  key: string
+  value: string
+}
+
+export type BannerRatio = 'wide' | 'standard' | 'cinematic'
+export type BannerOverlay = 'none' | 'dark' | 'light'
+
+export interface BannerConfig {
+  kind: 'color' | 'image'
+  color: string
+  galleryId: string | null
+  assetId: ID | null
+  positionX: number
+  positionY: number
+  zoom: number
+  overlay: BannerOverlay
+  overlayIntensity: number
+  contrast: number
+  ratio: BannerRatio
+}
+
+export interface Page {
+  id: ID
+  parentId: ID | null
+  title: string
+  icon: string
+  description: string
+  order: number
+  favorite: boolean
+  banner: BannerConfig | null
+  properties: PageProperty[]
+  templateKey: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface AssetMeta {
+  id: ID
+  name: string
+  type: string
+  size: number
+  createdAt: number
+}
+
+export interface Preferences {
+  theme: ThemeName
+  sidebarCollapsed: boolean
+  aiPermissions: {
+    readData: boolean
+    suggestions: boolean
+    writeData: boolean
+    destructive: boolean
+  }
+}
+
+export interface SetupAnswers {
+  organize: string[]
+  goals: string[]
+  routines: string[]
+  style: string[]
+  tracking: string[]
+  metrics: string[]
+  detail: DetailLevel | null
+  notes: Record<string, string>
+}
+
+export interface SetupState {
+  completed: boolean
+  answers: SetupAnswers | null
+}
+
+export interface PlanChild {
+  id: ID
+  title: string
+  icon: string
+  selected: boolean
+}
+
+export interface WorkspacePlanItem {
+  id: ID
+  templateKey: string
+  title: string
+  icon: string
+  selected: boolean
+  children: PlanChild[]
+}
+
+export interface BackupFile {
+  format: 'personal-os-backup'
+  version: 1
+  exportedAt: string
+  data: {
+    pages: Page[]
+    blocks: Block[]
+    assets: Array<AssetMeta & { data: string }>
+    preferences: Preferences
+    setup: SetupState
+    /** Opcional para manter backups antigos válidos. */
+    routines?: RoutinesData
+    agenda?: AgendaEntry[]
+    agentMemory?: AgentMemory
+    agentChat?: AgentMessage[]
+  }
+}

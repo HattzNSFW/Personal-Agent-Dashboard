@@ -1,0 +1,9 @@
+name = "personal-os-ai"
+main = "index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+AI_MODEL = "gpt-6-luna"
+
+# Restrinja quem pode chamar o proxy (separado por vírgulas).
+# ALLOWED_ORIGIN = "https://SEU-USUARIO.github.io,http://127.0.0.1:5173"
