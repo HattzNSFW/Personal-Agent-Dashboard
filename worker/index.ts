@@ -111,6 +111,9 @@ export default {
     if (!apiKey) {
       return json({ error: 'A Personal AI ainda não está configurada neste serviço.' }, 503, headers)
     }
+    if (apiKey.length < 20 || /[\u0000-\u001F]/.test(apiKey)) {
+      return json({ error: 'A chave da Personal AI foi cadastrada com um valor inválido. Cadastre o segredo novamente.' }, 503, headers)
+    }
     const model = (env.AI_MODEL ?? DEFAULT_MODEL).trim() || DEFAULT_MODEL
     const upstream = (env.AI_BASE_URL ?? DEFAULT_UPSTREAM_URL).trim() || DEFAULT_UPSTREAM_URL
     const upstreamUrl = /^https:\/\//.test(upstream) ? upstream : DEFAULT_UPSTREAM_URL
