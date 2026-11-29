@@ -110,23 +110,6 @@ describe('validateBackup', () => {
     expect(result.data.setup).toEqual({ completed: true, answers: null })
   })
 
-  it('preserves dashboard grid spans and clamps unsupported values', () => {
-    const data = structuredClone(validBackup) as unknown as {
-      data: { preferences: Record<string, unknown> }
-    }
-    data.data.preferences.dashboard = {
-      widgets: [
-        { id: 'tasks', visible: true, size: 'md', colSpan: 8, rowSpan: 4 },
-        { id: 'overview', visible: true, size: 'wide', colSpan: 99, rowSpan: 0 },
-        { id: 'agenda', visible: true, size: 'md' },
-      ],
-    }
-    const widgets = validateBackup(data).data.preferences.dashboard.widgets
-    expect(widgets.find((widget) => widget.id === 'tasks')).toMatchObject({ colSpan: 8, rowSpan: 4 })
-    expect(widgets.find((widget) => widget.id === 'overview')).toMatchObject({ colSpan: 12, rowSpan: 1 })
-    expect(widgets.find((widget) => widget.id === 'agenda')).not.toHaveProperty('colSpan')
-  })
-
   it('drops legacy AI keys and credentials from a restored backup', () => {
     const data = structuredClone(validBackup) as unknown as {
       data: { preferences: Record<string, unknown> }

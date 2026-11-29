@@ -50,7 +50,7 @@ Definidos por `[data-theme='...']` em `src/styles/tokens.css`.
 
 ## 4. Layout
 - Shell: sidebar + topbar + content scroll + mobile nav (`layout.css`).
-- Dashboard: grid 2D de 12 colunas com spans opcionais (`colSpan`/`rowSpan`), tamanhos semânticos `sm/md/wide`, arraste no canto dos cards, presets e layouts salvos. Em telas médias o grid cai para 6 colunas; no mobile, para 1 coluna com altura automática.
+- Dashboard: grid de widgets com tamanhos `sm/md/wide`, presets e layouts salvos.
 - Módulos: padrão `module-view` com header, summary, form card e list/card section.
 
 ## 5. Diretrizes de uso
@@ -61,6 +61,6 @@ Definidos por `[data-theme='...']` em `src/styles/tokens.css`.
 5. Persistência local/backup deve incluir qualquer novo dado do módulo.
 
 ## 6. Limitações conhecidas
-- Grid do dashboard usa um editor 2D pragmático: reorder, visibilidade, tamanhos P/M/G e spans por coluna/linha (arraste ou selects). Não há ainda snap com collision avoidance (widgets não se empurram automaticamente).
+- Grid do dashboard suporta reorder/tamanho/visibilidade/presets/layouts salvos, mas **não** é um grid 2D livre com drag/resize arbitrário por célula.
 - "Bases de dados" é um módulo leve (tabela com colunas/linhas tipadas), não um banco relacional completo.
 - Mídia suporta links e embeds públicos (YouTube/Spotify) sem segredos; integrações OAuth completas de streaming exigem backend/proxy e decisões de ToS.

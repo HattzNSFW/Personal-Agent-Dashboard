@@ -8,7 +8,6 @@ import {
 } from '../lib/memory'
 import { normalizeAgenda } from '../lib/schedule'
 import { inferExampleStatus } from '../lib/presets'
-import { normalizeColSpan, normalizeRowSpan, spansForSize } from '../lib/dashboard'
 
 export const DEFAULT_DASHBOARD_LAYOUT: Preferences['dashboard'] = {
   widgets: [
@@ -72,30 +71,11 @@ const HERO_OVERLAYS = new Set(['none', 'dark', 'light'] as const)
 
 function normalizeDashboardWidgets(rawWidgets: unknown): Preferences['dashboard']['widgets'] {
   const list = Array.isArray(rawWidgets) ? rawWidgets : []
-  type RawWidget = { id: string; visible?: boolean; size?: string; colSpan?: unknown; rowSpan?: unknown }
-  const byId = new Map(
-    list
-      .filter((widget): widget is RawWidget => Boolean(widget) && typeof widget === 'object'
-        && typeof (widget as { id?: unknown }).id === 'string'
-        && DASHBOARD_WIDGET_IDS.has((widget as { id: string }).id as never))
-      .map((widget) => [widget.id, widget]),
-  )
+  const byId = new Map(list.filter((widget): widget is { id: string; visible?: boolean; size?: string } => Boolean(widget) && typeof widget === 'object' && typeof (widget as { id?: unknown }).id === 'string' && DASHBOARD_WIDGET_IDS.has((widget as { id: string }).id as never)).map((widget) => [widget.id, widget]))
   return DEFAULT_DASHBOARD_LAYOUT.widgets.map((widget) => {
     const found = byId.get(widget.id)
-    const size = found && typeof found.size === 'string' && WIDGET_SIZES.has(found.size as 'sm' | 'md' | 'wide')
-      ? (found.size as 'sm' | 'md' | 'wide')
-      : widget.size
-    const fallback = spansForSize(size)
-    const result: Preferences['dashboard']['widgets'][number] = {
-      id: widget.id,
-      visible: found?.visible ?? widget.visible,
-      size,
-    }
-    if (found && ('colSpan' in found || 'rowSpan' in found)) {
-      result.colSpan = normalizeColSpan(found.colSpan, fallback.colSpan)
-      result.rowSpan = normalizeRowSpan(found.rowSpan, fallback.rowSpan)
-    }
-    return result
+    const size = found && typeof found.size === 'string' && WIDGET_SIZES.has(found.size as 'sm' | 'md' | 'wide') ? (found.size as 'sm' | 'md' | 'wide') : widget.size
+    return { id: widget.id, visible: found?.visible ?? widget.visible, size }
   })
 }
 

@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useMemo, useState } from 'react'
 import {
   ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CalendarClock, CheckCircle2, Clock3, Compass, EyeOff, LayoutGrid, LayoutTemplate, ListTodo,
-  Maximize2, Plus, RotateCcw, Save, Settings2, Sparkles, Star, StickyNote, Target, Trash2, TrendingUp,
+  Plus, RotateCcw, Save, Settings2, Sparkles, Star, StickyNote, Target, Trash2, TrendingUp,
 } from 'lucide-react'
-import type { Block, DashboardWidgetConfig, DashboardWidgetId, Page } from '../../types/domain'
+import type { Block, DashboardWidgetId, Page } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, Toggle } from '../../components/ui/Controls'
 import { AutoChart, DonutChart, MiniCalendar } from '../../components/charts/Charts'
@@ -18,10 +18,6 @@ import { comparePriority, PRIORITY_LABELS, priorityOf } from '../../lib/priority
 import { dueTasks, formatRecurrence, isTaskDone, routineSummary, todayKey } from '../../lib/routines'
 import { formatRelative, formatToday, greetingForHour } from '../../lib/date'
 import { createId } from '../../lib/id'
-import {
-  DASHBOARD_MAX_COL_SPAN, DASHBOARD_MAX_ROW_SPAN, DASHBOARD_MIN_COL_SPAN, DASHBOARD_MIN_ROW_SPAN,
-  normalizeColSpan, normalizeRowSpan, spansForSize, widgetSpans, type WidgetSpans,
-} from '../../lib/dashboard'
 import type { View } from '../../components/layout/Sidebar'
 
 const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
@@ -115,23 +111,7 @@ interface TaskEntry {
   page: Page
 }
 
-type ResizeStart = WidgetSpans & {
-  id: DashboardWidgetId
-  startX: number
-  startY: number
-  colStep: number
-  rowStep: number
-}
-
 const dateKeyPattern = /data|prazo|dia|vencimento/i
-const COLUMN_OPTIONS = Array.from(
-  { length: DASHBOARD_MAX_COL_SPAN - DASHBOARD_MIN_COL_SPAN + 1 },
-  (_, index) => DASHBOARD_MIN_COL_SPAN + index,
-)
-const ROW_OPTIONS = Array.from(
-  { length: DASHBOARD_MAX_ROW_SPAN - DASHBOARD_MIN_ROW_SPAN + 1 },
-  (_, index) => DASHBOARD_MIN_ROW_SPAN + index,
-)
 
 function parseDate(value: string): number | null {
   const parsed = Date.parse(value)
@@ -194,9 +174,6 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
   const [customizing, setCustomizing] = useState(false)
   const [savedLayoutName, setSavedLayoutName] = useState('')
   const [dragWidgetId, setDragWidgetId] = useState<DashboardWidgetId | null>(null)
-  const [resizePreview, setResizePreview] = useState<(WidgetSpans & { id: DashboardWidgetId }) | null>(null)
-  const gridRef = useRef<HTMLDivElement | null>(null)
-  const resizeStartRef = useRef<ResizeStart | null>(null)
   const layout = state.preferences.dashboard ?? DEFAULT_DASHBOARD_LAYOUT
   const heroAssetUrl = useAssetUrl(layout.hero.imageKind === 'asset' ? layout.hero.imageId : null)
   const heroGallerySrc = layout.hero.imageKind === 'gallery' ? GALLERY.find((item) => item.id === layout.hero.imageId)?.src ?? null : null
@@ -233,7 +210,7 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
     updateLayout(layout.widgets.map((widget) => {
       if (widget.id !== id) return widget
       const nextSize = order[(order.indexOf(widget.size) + 1) % order.length]
-      return { ...widget, size: nextSize, ...spansForSize(nextSize) }
+      return { ...widget, size: nextSize }
     }))
   }
 
@@ -262,10 +239,7 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
 
   const activePresetId = DASHBOARD_PRESETS.find((preset) => preset.widgets.every((pw, index) => {
     const current = layout.widgets[index]
-    if (!current || current.id !== pw.id || current.visible !== pw.visible || current.size !== pw.size) return false
-    const currentSpans = widgetSpans(current)
-    const presetSpans = widgetSpans(pw)
-    return currentSpans.colSpan === presetSpans.colSpan && currentSpans.rowSpan === presetSpans.rowSpan
+    return current && current.id === pw.id && current.visible === pw.visible && current.size === pw.size
   }))?.id ?? null
 
   const hiddenWidgets = layout.widgets.filter((widget) => !widget.visible)
@@ -332,80 +306,7 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
   }
 
   const resizeWidget = (id: DashboardWidgetId, size: 'sm' | 'md' | 'wide') => {
-    actions.updatePreferences({
-      dashboard: { ...layout, widgets: layout.widgets.map((w) => w.id === id ? { ...w, size, ...spansForSize(size) } : w) },
-    })
-  }
-
-  const updateWidgetSpans = (id: DashboardWidgetId, patch: Partial<WidgetSpans>) => {
-    updateLayout(layout.widgets.map((widget) => {
-      if (widget.id !== id) return widget
-      const current = widgetSpans(widget)
-      return {
-        ...widget,
-        colSpan: normalizeColSpan(patch.colSpan ?? current.colSpan, current.colSpan),
-        rowSpan: normalizeRowSpan(patch.rowSpan ?? current.rowSpan, current.rowSpan),
-      }
-    }))
-  }
-
-  const gridMetrics = () => {
-    const grid = gridRef.current
-    if (!grid) return { colStep: 120, rowStep: 92 }
-    const styles = window.getComputedStyle(grid)
-    const columns = styles.gridTemplateColumns.split(' ').filter(Boolean).length || 12
-    const columnGap = Number.parseFloat(styles.columnGap) || 0
-    const rowGap = Number.parseFloat(styles.rowGap) || 0
-    const columnWidth = Math.max(24, (grid.clientWidth - columnGap * (columns - 1)) / columns)
-    const autoRow = Number.parseFloat(styles.gridAutoRows.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? '') || 76
-    return { colStep: columnWidth + columnGap, rowStep: autoRow + rowGap }
-  }
-
-  const startResize = (event: ReactPointerEvent<HTMLButtonElement>, widget: DashboardWidgetConfig) => {
-    event.preventDefault()
-    event.stopPropagation()
-    const spans = widgetSpans(widget)
-    const { colStep, rowStep } = gridMetrics()
-    resizeStartRef.current = {
-      id: widget.id,
-      ...spans,
-      startX: event.clientX,
-      startY: event.clientY,
-      colStep,
-      rowStep,
-    }
-    setResizePreview({ id: widget.id, ...spans })
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  const spansFromPointer = (start: ResizeStart, event: ReactPointerEvent<HTMLButtonElement>): WidgetSpans => {
-    const deltaColumns = Math.round((event.clientX - start.startX) / start.colStep)
-    const deltaRows = Math.round((event.clientY - start.startY) / start.rowStep)
-    return {
-      colSpan: normalizeColSpan(start.colSpan + deltaColumns, start.colSpan),
-      rowSpan: normalizeRowSpan(start.rowSpan + deltaRows, start.rowSpan),
-    }
-  }
-
-  const moveResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const start = resizeStartRef.current
-    if (!start) return
-    setResizePreview({ id: start.id, ...spansFromPointer(start, event) })
-  }
-
-  const endResize = (event: ReactPointerEvent<HTMLButtonElement>, commit: boolean) => {
-    const start = resizeStartRef.current
-    if (!start) return
-    if (commit) {
-      const finalSpans = spansFromPointer(start, event)
-      const changed = finalSpans.colSpan !== start.colSpan || finalSpans.rowSpan !== start.rowSpan
-      if (changed) updateWidgetSpans(start.id, finalSpans)
-    }
-    resizeStartRef.current = null
-    setResizePreview(null)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
+    actions.updatePreferences({ dashboard: { ...layout, widgets: layout.widgets.map((w) => w.id === id ? { ...w, size } : w) } })
   }
 
   const isVisible = (id: DashboardWidgetId) => {
@@ -855,54 +756,27 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
 
           <div className="dashboard-customize__section">
             <h3>Widgets ativos</h3>
-            <p className="dashboard-customize__hint">
-              Reordene, ajuste o tamanho ou remova widgets. Também é possível definir largura/altura em colunas e linhas; nos cards, arraste o canto inferior direito.
-            </p>
+            <p className="dashboard-customize__hint">Reordene, ajuste o tamanho ou remova widgets do seu dashboard.</p>
             <div className="dashboard-customize__list">
-              {layout.widgets.filter((widget) => widget.visible).map((widget, index, visibleList) => {
-                const spans = widgetSpans(widget)
-                return (
-                  <div key={widget.id} className="dashboard-customize__item">
-                    <div className="dashboard-customize__item-info">
-                      <span className="dashboard-customize__item-name">{WIDGET_LABELS[widget.id]}</span>
-                      <span className="dashboard-customize__item-size">
-                        {widget.size === 'sm' ? 'Pequeno' : widget.size === 'wide' ? 'Grande' : 'Médio'} · {spans.colSpan} col × {spans.rowSpan} lin
-                      </span>
-                    </div>
-                    <div className="dashboard-customize__actions">
-                      <button type="button" className="dashboard-customize__size" onClick={() => cycleSize(widget.id)} title="Alterar tamanho">
-                        {widget.size === 'sm' ? 'P' : widget.size === 'wide' ? 'G' : 'M'}
-                      </button>
-                      <label className="dashboard-customize__span">
-                        <span>L</span>
-                        <select
-                          aria-label={`Largura de ${WIDGET_LABELS[widget.id]} em colunas`}
-                          value={spans.colSpan}
-                          onChange={(event) => updateWidgetSpans(widget.id, { colSpan: Number(event.target.value) })}
-                        >
-                          {COLUMN_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
-                        </select>
-                      </label>
-                      <label className="dashboard-customize__span">
-                        <span>A</span>
-                        <select
-                          aria-label={`Altura de ${WIDGET_LABELS[widget.id]} em linhas`}
-                          value={spans.rowSpan}
-                          onChange={(event) => updateWidgetSpans(widget.id, { rowSpan: Number(event.target.value) })}
-                        >
-                          {ROW_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
-                        </select>
-                      </label>
-                      <IconButton label="Mover para cima" disabled={index === 0} onClick={() => moveWidget(widget.id, 'up')}><ArrowUp size={15} /></IconButton>
-                      <IconButton label="Mover para baixo" disabled={index === visibleList.length - 1} onClick={() => moveWidget(widget.id, 'down')}><ArrowDown size={15} /></IconButton>
-                      <button type="button" className="dashboard-customize__remove" onClick={() => removeWidget(widget.id)} title="Remover widget">
-                        <EyeOff size={14} />
-                        <span>Remover</span>
-                      </button>
-                    </div>
+              {layout.widgets.filter((widget) => widget.visible).map((widget, index, visibleList) => (
+                <div key={widget.id} className="dashboard-customize__item">
+                  <div className="dashboard-customize__item-info">
+                    <span className="dashboard-customize__item-name">{WIDGET_LABELS[widget.id]}</span>
+                    <span className="dashboard-customize__item-size">{widget.size === 'sm' ? 'Pequeno' : widget.size === 'wide' ? 'Grande' : 'Médio'}</span>
                   </div>
-                )
-              })}
+                  <div className="dashboard-customize__actions">
+                    <button type="button" className="dashboard-customize__size" onClick={() => cycleSize(widget.id)} title="Alterar tamanho">
+                      {widget.size === 'sm' ? 'P' : widget.size === 'wide' ? 'G' : 'M'}
+                    </button>
+                    <IconButton label="Mover para cima" disabled={index === 0} onClick={() => moveWidget(widget.id, 'up')}><ArrowUp size={15} /></IconButton>
+                    <IconButton label="Mover para baixo" disabled={index === visibleList.length - 1} onClick={() => moveWidget(widget.id, 'down')}><ArrowDown size={15} /></IconButton>
+                    <button type="button" className="dashboard-customize__remove" onClick={() => removeWidget(widget.id)} title="Remover widget">
+                      <EyeOff size={14} />
+                      <span>Remover</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
 
             {hiddenWidgets.length > 0 && (
@@ -923,53 +797,29 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
         </section>
       )}
 
-      <div className="widget-grid" ref={gridRef}>
-        {layout.widgets.filter((w) => isVisible(w.id)).map((w) => {
-          const spans = widgetSpans(w)
-          const preview = resizePreview?.id === w.id ? resizePreview : null
-          const colSpan = preview?.colSpan ?? spans.colSpan
-          const rowSpan = preview?.rowSpan ?? spans.rowSpan
-          const shellStyle = {
-            '--col-span': colSpan,
-            '--col-span-md': Math.min(colSpan, 6),
-            '--row-span': rowSpan,
-          } as CSSProperties
-          return (
-            <div
-              key={w.id}
-              className={`widget-shell ${dragWidgetId === w.id ? 'is-dragging' : ''} ${preview ? 'is-resizing' : ''}`}
-              style={shellStyle}
-              draggable
-              onDragStart={(e) => {
-                const target = e.target as HTMLElement
-                if (target.closest('button, a, input, textarea, select, [contenteditable="true"]')) { e.preventDefault(); return }
-                setDragWidgetId(w.id)
-              }}
-              onDragEnd={() => setDragWidgetId(null)}
-              onDragOver={(e) => { if (dragWidgetId) e.preventDefault() }}
-              onDrop={(e) => { e.preventDefault(); if (dragWidgetId) reorderWidgetsById(dragWidgetId, w.id); setDragWidgetId(null) }}
-            >
-              {renderWidget(w.id)}
-              <div className="widget-shell__resize" aria-label="Redimensionar widget">
-                <button
-                  type="button"
-                  className="widget-shell__grip"
-                  aria-label={`Arraste para redimensionar ${WIDGET_LABELS[w.id]}`}
-                  title={`Arraste para redimensionar · ${colSpan} col × ${rowSpan} lin`}
-                  onPointerDown={(event) => startResize(event, w)}
-                  onPointerMove={moveResize}
-                  onPointerUp={(event) => endResize(event, true)}
-                  onPointerCancel={(event) => endResize(event, false)}
-                >
-                  <Maximize2 size={13} />
-                </button>
-                <button type="button" className={w.size === 'sm' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'sm')} title="Pequeno">P</button>
-                <button type="button" className={w.size === 'md' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'md')} title="Médio">M</button>
-                <button type="button" className={w.size === 'wide' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'wide')} title="Largo">G</button>
-              </div>
+      <div className="widget-grid">
+        {layout.widgets.filter((w) => isVisible(w.id)).map((w) => (
+          <div
+            key={w.id}
+            className={`widget-shell widget--${w.size} ${dragWidgetId === w.id ? 'is-dragging' : ''}`}
+            draggable
+            onDragStart={(e) => {
+              const target = e.target as HTMLElement
+              if (target.closest('button, a, input, textarea, select, [contenteditable="true"]')) { e.preventDefault(); return }
+              setDragWidgetId(w.id)
+            }}
+            onDragEnd={() => setDragWidgetId(null)}
+            onDragOver={(e) => { if (dragWidgetId) e.preventDefault() }}
+            onDrop={(e) => { e.preventDefault(); if (dragWidgetId) reorderWidgetsById(dragWidgetId, w.id); setDragWidgetId(null) }}
+          >
+            {renderWidget(w.id)}
+            <div className="widget-shell__resize" aria-label="Redimensionar widget">
+              <button type="button" className={w.size === 'sm' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'sm')} title="Pequeno">P</button>
+              <button type="button" className={w.size === 'md' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'md')} title="Médio">M</button>
+              <button type="button" className={w.size === 'wide' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'wide')} title="Largo">G</button>
             </div>
-          )
-        })}
+          </div>
+        ))}
       </div>
     </div>
   )
