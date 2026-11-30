@@ -11,7 +11,8 @@ const PROPOSAL_KINDS: AgentProposalKind[] = [
   'update-chart', 'create-block', 'create-agenda-entry', 'delete-agenda-entry',
   'remember-fact', 'add-route', 'forget-fact', 'forget-route', 'set-work-window',
   'set-tone', 'create-goal', 'create-habit', 'create-project', 'add-finance-transaction',
-  'create-media-item',
+  'create-media-item', 'update-goal', 'checkin-habit', 'update-project-status',
+  'toggle-project-task', 'update-media-status', 'add-database-row',
 ]
 
 const BLOCK_TYPES = new Set<Block['type']>([
@@ -22,6 +23,8 @@ const HABIT_CADENCES = new Set(['daily', 'weekly'])
 const FINANCE_KINDS = new Set(['income', 'expense'])
 const MEDIA_KINDS = new Set(['music', 'video', 'podcast', 'book', 'article', 'other'])
 const MEDIA_STATUSES = new Set(['planned', 'doing', 'done'])
+const GOAL_STATUSES = new Set(['active', 'done', 'paused'])
+const PROJECT_STATUSES = new Set(['active', 'paused', 'done'])
 
 const DESCRIPTIONS: Record<AgentProposalKind, string> = {
   'create-page': 'Criar página',
@@ -45,6 +48,12 @@ const DESCRIPTIONS: Record<AgentProposalKind, string> = {
   'create-project': 'Criar projeto',
   'add-finance-transaction': 'Registrar movimentação',
   'create-media-item': 'Adicionar à mídia',
+  'update-goal': 'Atualizar objetivo',
+  'checkin-habit': 'Registrar check-in de hábito',
+  'update-project-status': 'Atualizar status do projeto',
+  'toggle-project-task': 'Atualizar tarefa do projeto',
+  'update-media-status': 'Atualizar status da mídia',
+  'add-database-row': 'Adicionar linha à base',
 }
 
 const CONFIRMATION_KINDS = new Set<AgentProposalKind>([
@@ -242,6 +251,48 @@ function payloadFor(kind: AgentProposalKind, raw: unknown): Record<string, unkno
         },
       }
     }
+    case 'update-goal': {
+      const goalId = text(raw.goalId, 120)
+      if (!goalId) return null
+      const patch: Record<string, unknown> = {}
+      if (GOAL_STATUSES.has(String(raw.status))) patch.status = String(raw.status)
+      if (typeof raw.progress === 'number' && Number.isFinite(raw.progress)) {
+        patch.progress = Math.min(100, Math.max(0, Math.round(raw.progress)))
+      }
+      const target = raw.targetDate
+      if (target === null) patch.targetDate = null
+      else if (dateKey(target)) patch.targetDate = dateKey(target)
+      if (!Object.keys(patch).length) return null
+      return { goalId, ...patch }
+    }
+    case 'checkin-habit': {
+      const habitId = text(raw.habitId, 120)
+      if (!habitId) return null
+      const date = dateKey(raw.date) ?? dayKey(new Date())
+      return { habitId, date }
+    }
+    case 'update-project-status': {
+      const projectId = text(raw.projectId, 120)
+      const status = String(raw.status)
+      if (!projectId || !PROJECT_STATUSES.has(status)) return null
+      return { projectId, status }
+    }
+    case 'toggle-project-task': {
+      const projectId = text(raw.projectId, 120)
+      const taskId = text(raw.taskId, 120)
+      if (!projectId || !taskId) return null
+      return { projectId, taskId }
+    }
+    case 'update-media-status': {
+      const mediaId = text(raw.mediaId, 120)
+      const status = String(raw.status)
+      if (!mediaId || !MEDIA_STATUSES.has(status)) return null
+      return { mediaId, status }
+    }
+    case 'add-database-row': {
+      const databaseId = text(raw.databaseId, 120)
+      return databaseId ? { databaseId } : null
+    }
     default:
       return null
   }
@@ -292,68 +343,114 @@ export function parseExternalReply(content: string): { message: string; proposal
   }
 }
 
+function dayKey(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 function summarizeContext(request: AIRequest): string {
   const { context } = request
   if (!context) return 'Sem acesso aos dados do espaço: responda apenas com o que o usuário escreveu.'
 
+  const now = context.now instanceof Date && !Number.isNaN(context.now.getTime()) ? context.now : new Date()
+  const today = dayKey(now)
+  const weekKeys = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() - i)
+    return dayKey(d)
+  })
   const memory: AgentMemory = context.memory ?? EMPTY_AGENT_MEMORY
-  const pages: Page[] = context.pages.slice(0, 40)
+  const pages: Page[] = context.pages.slice(0, 30)
   const pageName = (id: string) => pages.find((page) => page.id === id)?.title ?? 'espaço removido'
-  const lines: string[] = [
-    `Espaços/páginas: ${pages.map((page) => `[id=${page.id}] "${page.title}"`).join('; ') || 'nenhum'}.`,
-  ]
+  const lines: string[] = [`Hoje: ${today}.`]
+
+  if (context.preferences) {
+    const { theme, accent, font } = context.preferences
+    lines.push(`Preferências do usuário: tema ${theme}, destaque ${accent}, fonte ${font}.`)
+  }
+
+  lines.push(`Espaços/páginas: ${pages.map((page) => `[id=${page.id}] "${page.title}"`).join('; ') || 'nenhum'}.`)
 
   const tasks = context.blocks
-    .filter((block) => block.type === 'todo' && !block.checked)
-    .slice(0, 25)
-    .map((block) => `[id=${block.id}] "${block.text}" (página: ${pageName(block.pageId)}, prioridade P${block.priority ?? 1})`)
+    .filter((block) => block.type === 'todo' && !block.checked && !block.example)
+    .slice(0, 20)
+    .map((block) => `[id=${block.id}] "${block.text}" (página: ${pageName(block.pageId)}, P${block.priority ?? 1})`)
   lines.push(`Tarefas pendentes: ${tasks.join('; ') || 'nenhuma'}.`)
 
-  const routines = context.routines.tasks.slice(0, 20)
-    .map((task) => `[id=${task.id}] "${task.text}" (${task.recurrence})`)
+  const routines = context.routines.tasks.slice(0, 15)
+    .map((task) => {
+      const doneToday = (context.routines.history[today] ?? []).includes(task.id)
+      return `[id=${task.id}] "${task.text}" (${task.recurrence}${doneToday ? ', feita hoje' : ', pendente hoje'})`
+    })
   lines.push(`Rotinas: ${routines.join('; ') || 'nenhuma'}.`)
 
   const agenda = [...(context.agenda ?? [])]
     .sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`))
-    .slice(0, 20)
+    .filter((entry) => entry.date >= today)
+    .slice(0, 15)
     .map((entry) => {
       const place = entry.pageId ? `, página: ${pageName(entry.pageId)}` : ''
       return `[id=${entry.id}] "${entry.title}" em ${entry.date} das ${entry.start} às ${entry.end}${place}`
     })
-  lines.push(`Agenda: ${agenda.join('; ') || 'vazia'}.`)
+  lines.push(`Próximos compromissos: ${agenda.join('; ') || 'nenhum'}.`)
 
-  const goals = (context.goals ?? []).slice(0, 25)
-    .map((goal) => `[id=${goal.id}] "${goal.title}" (${goal.status}, ${goal.progress}%)`)
+  const goals = (context.goals ?? []).slice(0, 20)
+    .map((goal) => {
+      const due = goal.targetDate ? `, prazo ${goal.targetDate}` : ''
+      return `[id=${goal.id}] "${goal.title}" (${goal.status}, ${goal.progress}%${due})`
+    })
   lines.push(`Objetivos: ${goals.join('; ') || 'nenhum'}.`)
 
-  const habits = (context.habits ?? []).filter((habit) => !habit.archived).slice(0, 25)
-    .map((habit) => `[id=${habit.id}] "${habit.name}" (${habit.cadence}, meta ${habit.targetPerWeek}/semana)`)
+  const habits = (context.habits ?? []).filter((habit) => !habit.archived).slice(0, 20)
+    .map((habit) => {
+      const weekCheckins = weekKeys.filter((key) => habit.checkins[key]).length
+      return `[id=${habit.id}] "${habit.name}" (${habit.cadence}, ${weekCheckins}/${habit.targetPerWeek} esta semana)`
+    })
   lines.push(`Hábitos: ${habits.join('; ') || 'nenhum'}.`)
 
-  const projects = (context.projects ?? []).slice(0, 25)
+  const projects = (context.projects ?? []).slice(0, 20)
     .map((project) => {
-      const openTasks = project.tasks.filter((task) => !task.done).length
-      return `[id=${project.id}] "${project.name}" (${project.status}, ${openTasks} tarefa(s) aberta(s))`
+      const open = project.tasks.filter((task) => !task.done)
+      const openNames = open.slice(0, 3).map((task) => `"${task.text}" [id=${task.id}]`).join(', ')
+      const due = project.dueDate ? `, prazo ${project.dueDate}` : ''
+      const extra = openNames ? `; abertas: ${openNames}${open.length > 3 ? ` +${open.length - 3}` : ''}` : ''
+      return `[id=${project.id}] "${project.name}" (${project.status}${due}, ${open.length} aberta(s)${extra})`
     })
   lines.push(`Projetos: ${projects.join('; ') || 'nenhum'}.`)
 
-  const databases = (context.databases ?? []).slice(0, 20)
+  const databases = (context.databases ?? []).slice(0, 15)
     .map((database) => `[id=${database.id}] "${database.name}" (${database.columns.length} colunas, ${database.rows.length} linhas)`)
   lines.push(`Bases de dados: ${databases.join('; ') || 'nenhuma'}.`)
 
   const transactions = context.finance?.transactions ?? []
   const income = transactions.filter((item) => item.kind === 'income').reduce((sum, item) => sum + item.amountCents, 0)
   const expense = transactions.filter((item) => item.kind === 'expense').reduce((sum, item) => sum + item.amountCents, 0)
-  lines.push(`Finanças: ${transactions.length} lançamento(s); entradas R$ ${(income / 100).toFixed(2)}; saídas R$ ${(expense / 100).toFixed(2)}.`)
+  const byCategory = new Map<string, number>()
+  for (const item of transactions.filter((t) => t.kind === 'expense')) {
+    byCategory.set(item.category, (byCategory.get(item.category) ?? 0) + item.amountCents)
+  }
+  const topCategories = [...byCategory.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([cat, cents]) => `${cat} R$ ${(cents / 100).toFixed(2)}`)
+    .join(', ')
+  lines.push(`Finanças: ${transactions.length} lançamento(s); entradas R$ ${(income / 100).toFixed(2)}; saídas R$ ${(expense / 100).toFixed(2)}${topCategories ? `; categorias: ${topCategories}` : ''}.`)
 
-  const media = (context.media ?? []).slice(0, 25)
+  const media = (context.media ?? []).slice(0, 20)
     .map((item) => `[id=${item.id}] "${item.title}" (${item.kind}, ${item.status})`)
-  lines.push(`Mídia: ${media.join('; ') || 'nenhuma'}.`)
+  const mediaByStatus = (context.media ?? []).reduce<Record<string, number>>((acc, item) => {
+    acc[item.status] = (acc[item.status] ?? 0) + 1
+    return acc
+  }, {})
+  const mediaSummary = Object.entries(mediaByStatus).map(([status, count]) => `${status}: ${count}`).join(', ')
+  lines.push(`Mídia: ${mediaSummary || 'nenhuma'}${media.length ? `; itens: ${media.join('; ')}` : ''}.`)
 
-  lines.push(`Lembretes: ${memory.facts.slice(0, 10).map((fact) => fact.text).join('; ') || 'nenhum'}.`)
-  lines.push(`Destinos: ${memory.routes.slice(0, 10)
+  lines.push(`Lembretes: ${memory.facts.slice(0, 8).map((fact) => fact.text).join('; ') || 'nenhum'}.`)
+  lines.push(`Destinos: ${memory.routes.slice(0, 8)
     .map((route) => `${route.keywords.join('/')}→${pageName(route.pageId)}`).join('; ') || 'nenhum'}.`)
-  lines.push(`Horários livres considerados: ${memory.window.start}-${memory.window.end}.`)
+  lines.push(`Horários livres: ${memory.window.start}-${memory.window.end}.`)
 
   return lines.join('\n').slice(0, 8000)
 }
@@ -373,19 +470,25 @@ export function buildExternalMessages(request: AIRequest): ModelMessage[] {
   const system = [
     'Você é a Personal AI, assistente pessoal do Personal OS. Use sempre esse nome ao responder: se perguntarem quem você é, diga exatamente que é a Personal AI, assistente do Personal OS. Fale em português do Brasil, de forma natural, sem citar provedores, modelos, chaves ou endereços e sem adotar qualquer outro nome de assistente.',
     `Modo de fala obrigatório: ${tone}. Amigável = acolhedor e leve; Direto = curto e sem rodeios; Detalhista = explica contexto e motivo. Se o usuário pedir para mudar o estilo, responda no novo estilo a partir daí.`,
-    'Aja de forma natural, clara e útil. Você não altera o workspace diretamente pelo texto: mudanças reais acontecem por propostas no formato JSON. Para ações seguras (criar página/tarefa/rotina/bloco/objetivo/hábito/projeto, registrar finanças, adicionar mídia, agendar, concluir tarefa, definir prioridade, ajustar gráfico, lembrar, definir destino, ajustar horários, mudar tom), inclua a proposta e fale de forma natural; o app aplica essas ações automaticamente.',
-    'Você também pode responder sobre objetivos, hábitos, projetos, bases de dados, finanças e mídia usando os dados do espaço. Se o pedido for ambíguo, pergunte pelo nome, título ou valor — nunca por ID.',
+    'Seja concreto e útil: use nomes, títulos, datas, valores e status reais do espaço quando eles existirem. Evite respostas genéricas; quando resumir, destaque o que importa agora (prazos, pendências, progresso, próximos compromissos).',
+    'Você não altera o workspace diretamente pelo texto: mudanças reais acontecem por propostas no formato JSON. Para ações seguras, inclua a proposta e fale de forma natural; o app aplica essas ações automaticamente.',
+    'Ações seguras incluem: criar página/tarefa/rotina/bloco/objetivo/hábito/projeto, registrar finanças, adicionar mídia, agendar, concluir tarefa, definir prioridade, ajustar gráfico, atualizar progresso/status de objetivo, registrar check-in de hábito, atualizar status de projeto, concluir/desmarcar tarefa de projeto, atualizar status de mídia, adicionar linha em base de dados, lembrar, definir destino, ajustar horários e mudar tom.',
+    'Se faltar informação essencial para agir com segurança, faça exatamente 1 pergunta objetiva e curta, oferecendo a opção mais provável quando possível. Nunca peça ou mencione IDs ao usuário.',
+    'Pode guardar preferências úteis do usuário (inclusive música ou serviço preferido) como lembrete, mas nunca salve chaves, tokens, senhas ou credenciais.',
     `Quando houver mudança no workspace, inclua no máximo 3 propostas, cada uma em um bloco de código json separado, com {"kind", "description", "payload"}. Kinds permitidos: ${schemas}. Não force o prefixo "Proponho..."; escreva naturalmente.`,
-    'Para ações destrutivas (cancelar compromisso da agenda, esquecer lembrete, esquecer destino) ou quando houver ambiguidade, não aplique como certeza: explique claramente o que será afetado e peça confirmação. Nessas propostas destrutivas, seja específico (ex.: "compromisso Dentista em 30/11 14:00-15:00").',
-    'Nunca peça ou mencione IDs ao usuário. IDs existem apenas internamente no contexto para você montar payloads corretos. Ao falar com o usuário, use nomes de páginas, títulos de tarefas, nomes de rotinas e, para agenda, título + data + horário.',
-    'Quando o usuário citar um lugar/página pelo nome, localize a página correspondente no contexto e use o ID interno dela no payload. Se não existir, pergunte qual página existente ele quer usar (pelo nome) ou ofereça criar a página.',
+    'Para ações destrutivas (cancelar compromisso da agenda, esquecer lembrete, esquecer destino) ou quando houver ambiguidade real, não aplique como certeza: explique claramente o que será afetado e peça confirmação. Nessas propostas destrutivas, seja específico (ex.: "compromisso Dentista em 30/11 14:00-15:00").',
+    'IDs existem apenas internamente no contexto para montar payloads corretos. Ao falar com o usuário, use nomes de páginas, títulos de tarefas/rotinas, nomes de objetivos/hábitos/projetos, títulos de mídia, nomes de bases e, para agenda, título + data + horário.',
+    'Quando o usuário citar algo pelo nome, localize o item correspondente no contexto e use o ID interno no payload. Quando citar uma página, localize a página correspondente no contexto e use o ID interno dela no payload. Se houver mais de um item com nome parecido, pergunte qual deles pelo nome/título/valor visível, nunca por ID. Se não existir, pergunte qual item existente usar ou ofereça criar.',
     'Para compromissos da agenda, identifique pelo título, data e horário. Se houver ambiguidade, pergunte qual compromisso pelo nome/data/horário, nunca por ID. Ao propor excluir agenda, use o id interno no payload, mas descreva claramente qual compromisso será removido.',
+    'Para check-in de hábito, use a data informada pelo usuário; se ele disser "hoje", use a data de hoje do contexto. Para tarefa de projeto, identifique pelo nome do projeto e pelo texto da tarefa.',
     'Se não precisar propor nada, responda apenas em texto, sem bloco json.',
     `Dados do espaço:\n${summarizeContext(request)}`,
   ].join('\n')
 
-  const history: ModelMessage[] = (request.history ?? [])
-    .slice(-8)
+  const prompt = request.prompt.slice(0, 4000)
+  const rawHistory = (request.history ?? []).slice(-8)
+  const history: ModelMessage[] = rawHistory
+    .filter((entry, index) => !(index === rawHistory.length - 1 && entry.role === 'user' && entry.text === request.prompt))
     .map((entry) => ({
       role: entry.role === 'user' ? 'user' : 'assistant',
       content: entry.text.slice(0, 2000),
@@ -394,6 +497,6 @@ export function buildExternalMessages(request: AIRequest): ModelMessage[] {
   return [
     { role: 'system', content: system },
     ...history,
-    { role: 'user', content: request.prompt.slice(0, 4000) },
+    { role: 'user', content: prompt },
   ]
 }

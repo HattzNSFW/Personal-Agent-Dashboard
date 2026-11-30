@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Clock3, LockKeyhole, Send, Settings2, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
 import type {
-  AgentTone, Block, ChartKind, ID, Page, Priority,
+  AgentTone, Block, ChartKind, Goal, ID, Page, Priority,
 } from '../../types/domain'
 import { makeChatMessage, type AgentMessage, type AgentProposal } from '../../lib/agent'
 import {
@@ -46,6 +46,7 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
   const [clearChatOpen, setClearChatOpen] = useState(false)
   const [forgetTarget, setForgetTarget] = useState<{ kind: 'fact' | 'route'; id: string; label: string } | null>(null)
   const [sending, setSending] = useState(false)
+  const [lastError, setLastError] = useState<string | null>(null)
   const [windowDraft, setWindowDraft] = useState(() => workWindow(state.agentMemory))
   const chatEndRef = useRef<HTMLDivElement>(null)
   const busyRef = useRef(false)
@@ -86,6 +87,7 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
     if (!prompt || busyRef.current) return
     busyRef.current = true
     setSending(true)
+    setLastError(null)
 
     // O histórico entra antes da mensagem atual, sem duplicar o pedido.
     const history = chat.slice(-8).map((message) => ({ role: message.role, text: message.text }))
@@ -108,6 +110,11 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
         databases: state.databases,
         finance: state.finance,
         media: state.media,
+        preferences: {
+          theme: preferences.theme,
+          accent: preferences.accent,
+          font: preferences.font,
+        },
       }
       : undefined
 
@@ -132,6 +139,7 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
       if (appliedCount > 0) actions.notify(appliedCount === 1 ? 'Ação aplicada.' : `${appliedCount} ações aplicadas.`)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível falar com a Personal AI.'
+      setLastError(message)
       actions.setAgentChat([...nextChat, makeChatMessage('agent', message)])
       actions.notify(message)
     } finally {
@@ -352,6 +360,58 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
         })
         return { applied: true, memory }
       }
+      case 'update-goal': {
+        const goalId = String(payload.goalId ?? '')
+        if (!state.goals.some((goal) => goal.id === goalId)) return { applied: false, memory }
+        const patch: Partial<Pick<Goal, 'status' | 'progress' | 'targetDate'>> = {}
+        if (payload.status === 'active' || payload.status === 'done' || payload.status === 'paused') patch.status = payload.status
+        if (typeof payload.progress === 'number' && Number.isFinite(payload.progress)) {
+          patch.progress = Math.min(100, Math.max(0, Math.round(payload.progress)))
+        }
+        if (payload.targetDate === null) patch.targetDate = null
+        else if (typeof payload.targetDate === 'string' && isValidDateKey(payload.targetDate)) patch.targetDate = payload.targetDate
+        if (!Object.keys(patch).length) return { applied: false, memory }
+        actions.updateGoal(goalId, patch)
+        return { applied: true, memory }
+      }
+      case 'checkin-habit': {
+        const habitId = String(payload.habitId ?? '')
+        const date = String(payload.date ?? '')
+        const habit = state.habits.find((item) => item.id === habitId)
+        if (!habit || !isValidDateKey(date)) return { applied: false, memory }
+        if (!habit.checkins[date]) actions.toggleHabitCheckin(habitId, date)
+        return { applied: true, memory }
+      }
+      case 'update-project-status': {
+        const projectId = String(payload.projectId ?? '')
+        const status = payload.status
+        if (!state.projects.some((project) => project.id === projectId)) return { applied: false, memory }
+        if (status !== 'active' && status !== 'paused' && status !== 'done') return { applied: false, memory }
+        actions.updateProject(projectId, { status })
+        return { applied: true, memory }
+      }
+      case 'toggle-project-task': {
+        const projectId = String(payload.projectId ?? '')
+        const taskId = String(payload.taskId ?? '')
+        const project = state.projects.find((item) => item.id === projectId)
+        if (!project || !project.tasks.some((task) => task.id === taskId)) return { applied: false, memory }
+        actions.toggleProjectTask(projectId, taskId)
+        return { applied: true, memory }
+      }
+      case 'update-media-status': {
+        const mediaId = String(payload.mediaId ?? '')
+        const status = payload.status
+        if (!state.media.some((item) => item.id === mediaId)) return { applied: false, memory }
+        if (status !== 'planned' && status !== 'doing' && status !== 'done') return { applied: false, memory }
+        actions.updateMediaItem(mediaId, { status })
+        return { applied: true, memory }
+      }
+      case 'add-database-row': {
+        const databaseId = String(payload.databaseId ?? '')
+        if (!state.databases.some((database) => database.id === databaseId)) return { applied: false, memory }
+        actions.addDatabaseRow(databaseId)
+        return { applied: true, memory }
+      }
       default: {
         actions.notify('Esta proposta precisa ser aplicada na própria página.')
         return { applied: false, memory }
@@ -415,14 +475,18 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
 
         {tab === 'chat' ? (
           <div className="ai-panel__chat">
-            <div className={`ai-chat__status ${status.available ? 'is-ready' : 'is-unavailable'}`}>
+            <div className={`ai-chat__status ${lastError ? 'is-unavailable' : status.available ? 'is-ready' : 'is-unavailable'}`}>
               <span className="ai-status__icon"><Sparkles size={18} /></span>
               <div className="ai-chat__status-copy">
                 <div className="ai-chat__status-title">
                   <strong>Personal AI</strong>
-                  <span className={`ai-chat__status-dot ${status.available ? 'is-on' : ''}`} aria-hidden="true" />
+                  <span className={`ai-chat__status-dot ${status.available && !lastError ? 'is-on' : ''}`} aria-hidden="true" />
                 </div>
-                <p>{status.reason ?? 'Converse naturalmente e confirme antes de qualquer mudança.'}</p>
+                <p>
+                  {sending
+                    ? 'Pensando na melhor resposta com os dados do seu espaço…'
+                    : lastError ?? status.reason ?? 'Converse naturalmente e confirme antes de qualquer mudança.'}
+                </p>
               </div>
             </div>
 

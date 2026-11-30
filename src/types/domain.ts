@@ -207,6 +207,12 @@ export type AgentProposalKind =
   | 'create-project'
   | 'add-finance-transaction'
   | 'create-media-item'
+  | 'update-goal'
+  | 'checkin-habit'
+  | 'update-project-status'
+  | 'toggle-project-task'
+  | 'update-media-status'
+  | 'add-database-row'
 
 export interface AgentProposal {
   id: ID

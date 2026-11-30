@@ -85,6 +85,48 @@ describe('parseExternalReply', () => {
     expect(result.proposals[1].payload).toEqual({ input: { name: 'Ler 20 minutos', cadence: 'weekly', targetPerWeek: 4 } })
     expect(result.proposals[2].payload).toMatchObject({ input: { amountCents: 2500, category: 'Comida' } })
   })
+
+  it('aceita novas ações seguras de acompanhamento e valida payloads', () => {
+    const result = parseExternalReply([
+      '```json',
+      JSON.stringify([
+        { kind: 'update-goal', payload: { goalId: 'goal_1', status: 'done', progress: 100 } },
+        { kind: 'checkin-habit', payload: { habitId: 'habit_1', date: '2026-11-29' } },
+        { kind: 'update-project-status', payload: { projectId: 'proj_1', status: 'paused' } },
+      ]),
+      '```',
+      '```json',
+      JSON.stringify([
+        { kind: 'toggle-project-task', payload: { projectId: 'proj_1', taskId: 'task_1' } },
+        { kind: 'update-media-status', payload: { mediaId: 'media_1', status: 'done' } },
+        { kind: 'add-database-row', payload: { databaseId: 'db_1' } },
+      ]),
+      '```',
+    ].join('\n'))
+
+    expect(result.proposals).toHaveLength(3)
+    expect(result.proposals.map((p) => p.kind)).toEqual([
+      'update-goal', 'checkin-habit', 'update-project-status',
+    ])
+    expect(result.proposals.every((p) => p.requiresApproval === false)).toBe(true)
+  })
+
+  it('rejeita payloads inválidos das novas ações', () => {
+    const result = parseExternalReply([
+      '```json',
+      JSON.stringify([
+        { kind: 'update-goal', payload: { goalId: 'goal_1' } },
+        { kind: 'checkin-habit', payload: { date: '2026-11-29' } },
+        { kind: 'update-project-status', payload: { projectId: 'proj_1', status: 'invalid' } },
+        { kind: 'toggle-project-task', payload: { projectId: 'proj_1' } },
+        { kind: 'update-media-status', payload: { mediaId: 'media_1', status: 'invalid' } },
+        { kind: 'add-database-row', payload: {} },
+      ]),
+      '```',
+    ].join('\n'))
+
+    expect(result.proposals).toHaveLength(0)
+  })
 })
 
 describe('buildExternalMessages', () => {
@@ -134,6 +176,7 @@ describe('buildExternalMessages', () => {
         agenda: [agenda],
         suggestionCount: 0,
         memory: EMPTY_AGENT_MEMORY,
+        now: new Date('2026-11-29T12:00:00.000Z'),
       },
     })
 
@@ -165,8 +208,8 @@ describe('buildExternalMessages', () => {
 
     const system = messages[0].content
     expect(system).toContain('"Correr 10 km" (active, 40%)')
-    expect(system).toContain('"Ler" (weekly, meta 3/semana)')
-    expect(system).toContain('1 tarefa(s) aberta(s)')
+    expect(system).toContain('"Ler" (weekly, 0/3 esta semana)')
+    expect(system).toContain('1 aberta(s)')
     expect(system).toContain('"Livros" (0 colunas, 0 linhas)')
     expect(system).toContain('saídas R$ 25.00')
     expect(system).toContain('"Podcast X" (podcast, doing)')
@@ -189,6 +232,38 @@ describe('buildExternalMessages', () => {
     expect(messages.map((message) => message.role)).toEqual(['system', 'user', 'assistant', 'user'])
     expect(messages[1].content).toBe('Crie uma tarefa')
     expect(messages[3].content).toBe('E agora?')
+  })
+
+  it('inclui preferências e resumos acionáveis no contexto', () => {
+    const messages = buildExternalMessages({
+      prompt: 'Resumo do dia',
+      context: {
+        pages: [page],
+        blocks: [],
+        routines: { tasks: [], history: {} },
+        suggestionCount: 0,
+        now: new Date('2026-11-29T12:00:00.000Z'),
+        preferences: { theme: 'dark', accent: 'violet', font: 'inter' },
+        goals: [{ id: 'goal_1', title: 'Correr 10 km', description: '', status: 'active', targetDate: '2026-12-31', progress: 40, createdAt: 0, updatedAt: 0 }],
+        habits: [{ id: 'habit_1', name: 'Ler', cadence: 'weekly', targetPerWeek: 3, checkins: { '2026-11-28': true }, archived: false, createdAt: 0, updatedAt: 0 }],
+        projects: [{ id: 'proj_1', name: 'Site', description: '', status: 'active', dueDate: '2026-12-10', tasks: [{ id: 'task_1', text: 'Publicar', done: false }], createdAt: 0, updatedAt: 0 }],
+        databases: [{ id: 'db_1', name: 'Livros', description: '', columns: [{ id: 'c1', name: 'Nome', type: 'text' }], rows: [{ id: 'r1', cells: {} }], createdAt: 0, updatedAt: 0 }],
+        finance: { transactions: [
+          { id: 'fin_1', kind: 'expense', amountCents: 2500, category: 'Comida', note: '', date: '2026-11-29', createdAt: 0 },
+          { id: 'fin_2', kind: 'income', amountCents: 10000, category: 'Salário', note: '', date: '2026-11-28', createdAt: 0 },
+        ] },
+        media: [{ id: 'media_1', title: 'Podcast X', kind: 'podcast', url: '', status: 'doing', notes: '', createdAt: 0, updatedAt: 0 }],
+      },
+    })
+
+    const system = messages[0].content
+    expect(system).toContain('Hoje: 2026-11-29')
+    expect(system).toContain('tema dark, destaque violet, fonte inter')
+    expect(system).toContain('prazo 2026-12-31')
+    expect(system).toContain('1/3 esta semana')
+    expect(system).toContain('abertas: "Publicar" [id=task_1]')
+    expect(system).toContain('categorias: Comida R$ 25.00')
+    expect(system).toContain('Mídia: doing: 1')
   })
 
   it('não menciona provedores nem credenciais no prompt', () => {

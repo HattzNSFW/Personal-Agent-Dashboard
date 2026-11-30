@@ -21,9 +21,11 @@ export function proxyStatus(): AIStatus {
 }
 
 function statusMessage(status: number): string {
+  if (status === 400) return 'Não consegui entender o pedido enviado. Tente reformular em uma frase mais curta.'
+  if (status === 401 || status === 403) return 'A Personal AI não está disponível no momento. Tente novamente em instantes.'
+  if (status === 408 || status === 504) return 'A resposta demorou demais. Tente novamente.'
   if (status === 429) return 'Muitas mensagens ao mesmo tempo. Espere um pouco e tente de novo.'
-  if (status === 503) return 'A Personal AI está indisponível no momento. Tente novamente em instantes.'
-  if (status === 400) return 'Não foi possível enviar sua mensagem. Tente reformular.'
+  if (status >= 500) return 'A Personal AI está indisponível no momento. Tente novamente em instantes.'
   return 'Não foi possível falar com a Personal AI agora. Tente novamente.'
 }
 
@@ -32,7 +34,13 @@ export function safeProxyError(error: unknown): Error {
   if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
     return new Error('A resposta demorou demais. Tente novamente.')
   }
+  if (error instanceof SyntaxError) {
+    return new Error('A IA respondeu em um formato inesperado. Tente novamente.')
+  }
   if (error instanceof TypeError) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return new Error('Você parece estar offline. Verifique sua internet e tente novamente.')
+    }
     return new Error('Sem conexão com a Personal AI. Verifique sua internet e tente novamente.')
   }
   return new Error('Não foi possível falar com a Personal AI agora. Tente novamente.')

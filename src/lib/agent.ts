@@ -1,6 +1,6 @@
 import type {
   AgendaEntry, AgentMemory, AgentMessage, AgentProposal, Block, DatabaseDef, FinanceData, Goal, Habit,
-  MediaItem, Page, Project, RoutinesData,
+  MediaItem, Page, Preferences, Project, RoutinesData,
 } from '../types/domain'
 import { createId } from './id'
 
@@ -23,6 +23,8 @@ export interface AgentContext {
   databases?: DatabaseDef[]
   finance?: FinanceData
   media?: MediaItem[]
+  /** Preferências relevantes para personalizar respostas (sem segredos). */
+  preferences?: Pick<Preferences, 'theme' | 'accent' | 'font'>
 }
 
 export interface AgentReply {
