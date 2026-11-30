@@ -669,6 +669,7 @@
 .widget-shell.widget--sm { grid-row: span 2; }
 .widget-shell.widget--md { grid-row: span 3; }
 .widget-shell.widget--wide { grid-column: span 2; grid-row: span 3; }
+.widget-shell.widget--wide.widget-shell--overview,
 .widget-shell.widget--wide.widget-shell--music { grid-row: span 4; }
 .widget-shell.widget--md.widget-shell--calendar,
 .widget-shell.widget--md.widget-shell--activity-chart,
@@ -793,14 +794,14 @@ input.input,
 }
 
 .project-grid { gap: var(--space-3); }
-.project-card { min-height: 148px; padding: var(--space-4); border-radius: 18px; }
+.project-card { min-height: 168px; padding: var(--space-4); border-radius: 20px; }
 .finance-summary { gap: var(--space-3); }
-.finance-stat { height: 92px; min-height: 92px; border-radius: 20px; }
+.finance-stat { height: 100px; min-height: 100px; border-radius: 22px; }
 
 .dashboard-preset-card {
-  height: 140px;
-  min-height: 140px;
-  border-radius: 20px;
+  height: 156px;
+  min-height: 156px;
+  border-radius: 22px;
 }
 
 .music-player__screen,
@@ -873,10 +874,10 @@ input.input,
   .widget-shell.widget--md.widget-shell--spaces-chart {
     grid-column: auto;
     grid-row: auto;
-    min-height: 220px;
+    min-height: 300px;
   }
 
-  .widget-shell.widget--music { min-height: 380px; }
+  .widget-shell.widget--music { min-height: 460px; }
 
   .widget-grid > .widget-shell > .widget {
     height: auto;

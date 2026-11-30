@@ -34,17 +34,17 @@
   --content-max: 960px;
 
   /* Ritmo fixo: alturas estáveis, larguras fluidas e respiro uniforme. */
-  --grid-row: 80px;
-  --grid-gap: 16px;
+  --grid-row: 96px;
+  --grid-gap: 18px;
   --size-control: 38px;
   --size-control-sm: 32px;
-  --size-row: 72px;
-  --size-row-compact: 52px;
-  --size-card: 200px;
-  --size-card-compact: 150px;
-  --size-player-stage: 200px;
-  --size-cover: 84px;
-  --size-summary: 104px;
+  --size-row: 76px;
+  --size-row-compact: 56px;
+  --size-card: 220px;
+  --size-card-compact: 170px;
+  --size-player-stage: 220px;
+  --size-cover: 92px;
+  --size-summary: 112px;
 
   color-scheme: dark;
 }
