@@ -3,7 +3,21 @@ import { ArrowDownCircle, ArrowUpCircle, Plus, Trash2, Wallet } from 'lucide-rea
 import type { FinanceData } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, Field, Input, Segmented } from '../../components/ui/Controls'
+import { PresetsToolbar } from '../../components/ui/PresetsToolbar'
 import { useWorkspace } from '../../state/context'
+import { matchesQuery, sortBy, useViewPresets } from '../../lib/viewPresets'
+
+const FILTERS = [
+  { id: 'all', label: 'Todas' },
+  { id: 'expense', label: 'Saídas' },
+  { id: 'income', label: 'Entradas' },
+]
+
+const SORTS = [
+  { id: 'date', label: 'Data' },
+  { id: 'amount', label: 'Valor' },
+  { id: 'category', label: 'Categoria' },
+]
 
 function formatBRL(cents: number) {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -11,6 +25,7 @@ function formatBRL(cents: number) {
 
 export function FinanceView() {
   const { state, actions } = useWorkspace()
+  const { filter, sort, query, density } = useViewPresets('finance').view
   const [kind, setKind] = useState<FinanceData['transactions'][number]['kind']>('expense')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
@@ -24,6 +39,27 @@ export function FinanceView() {
     const expense = tx.filter((t) => t.kind === 'expense').reduce((s, t) => s + t.amountCents, 0)
     return { income, expense, balance: income - expense }
   }, [state.finance.transactions, month])
+
+  const visibleTransactions = useMemo(() => {
+    const filtered = state.finance.transactions.filter((tx) => {
+      if (filter === 'expense' && tx.kind !== 'expense') return false
+      if (filter === 'income' && tx.kind !== 'income') return false
+      return matchesQuery(query, [
+        tx.category,
+        tx.note,
+        tx.date,
+        tx.kind === 'income' ? 'Entrada' : 'Saída',
+        formatBRL(tx.amountCents),
+      ])
+    })
+    return sortBy(filtered, sort, {
+      date: (tx) => new Date(`${tx.date}T00:00:00`).getTime(),
+      amount: (tx) => tx.amountCents,
+      category: (tx) => tx.category,
+    }).slice(0, 100)
+  }, [state.finance.transactions, filter, sort, query])
+
+  const compact = density === 'compact' ? 'is-compact' : ''
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -63,10 +99,11 @@ export function FinanceView() {
       </form>
 
       <section className="module-card">
-        <div className="module-card__head"><h2><Wallet size={17} /> Transações</h2><span className="badge">{state.finance.transactions.length}</span></div>
-        {state.finance.transactions.length ? (
-          <ul className="module-list">
-            {state.finance.transactions.slice(0, 100).map((tx) => (
+        <div className="module-card__head"><h2><Wallet size={17} /> Transações</h2><span className="badge">{visibleTransactions.length}</span></div>
+        <PresetsToolbar area="finance" filters={FILTERS} sorts={SORTS} placeholder="Buscar transações..." />
+        {visibleTransactions.length ? (
+          <ul className={`module-list ${compact}`}>
+            {visibleTransactions.map((tx) => (
               <li key={tx.id} className="module-row">
                 <div className="module-row__body">
                   <div className="module-row__title"><strong>{tx.category}</strong><span className={`status-pill ${tx.kind === 'income' ? 'status-pill--done' : 'status-pill--paused'}`}>{tx.kind === 'income' ? 'Entrada' : 'Saída'}</span></div>
@@ -77,7 +114,13 @@ export function FinanceView() {
               </li>
             ))}
           </ul>
-        ) : <EmptyState icon={<Wallet size={22} />} title="Nenhuma transação ainda" description="Registre entradas e saídas para ter um controle real." />}
+        ) : (
+          <EmptyState
+            icon={<Wallet size={22} />}
+            title={state.finance.transactions.length ? 'Nenhuma transação corresponde' : 'Nenhuma transação ainda'}
+            description={state.finance.transactions.length ? 'Ajuste os filtros ou a busca para ver as transações.' : 'Registre entradas e saídas para ter um controle real.'}
+          />
+        )}
       </section>
     </div>
   )

@@ -4,12 +4,29 @@ import type { Goal, GoalStatus } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, Field, Input } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
+import { PresetsToolbar } from '../../components/ui/PresetsToolbar'
 import { useWorkspace } from '../../state/context'
+import { matchesQuery, sortBy, useViewPresets } from '../../lib/viewPresets'
 
 const STATUS_LABEL: Record<GoalStatus, string> = { active: 'Ativo', paused: 'Pausado', done: 'Concluído' }
 
+const FILTERS = [
+  { id: 'all', label: 'Todos' },
+  { id: 'active', label: 'Ativos' },
+  { id: 'done', label: 'Concluídos' },
+  { id: 'paused', label: 'Pausados' },
+]
+
+const SORTS = [
+  { id: 'recent', label: 'Recentes' },
+  { id: 'progress', label: 'Progresso' },
+  { id: 'name', label: 'Nome' },
+  { id: 'deadline', label: 'Prazo' },
+]
+
 export function GoalsView() {
   const { state, actions } = useWorkspace()
+  const { filter, sort, query, density } = useViewPresets('goals').view
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [targetDate, setTargetDate] = useState('')
@@ -21,6 +38,23 @@ export function GoalsView() {
     const active = state.goals.filter((g) => g.status === 'active').length
     return { total, done, active }
   }, [state.goals])
+
+  const visibleGoals = useMemo(() => {
+    const filtered = state.goals.filter((goal) => {
+      if (filter === 'active' && goal.status !== 'active') return false
+      if (filter === 'done' && goal.status !== 'done') return false
+      if (filter === 'paused' && goal.status !== 'paused') return false
+      return matchesQuery(query, [goal.title, goal.description, goal.targetDate, STATUS_LABEL[goal.status]])
+    })
+    return sortBy(filtered, sort, {
+      recent: (goal) => goal.updatedAt,
+      progress: (goal) => goal.progress,
+      name: (goal) => goal.title,
+      deadline: (goal) => goal.targetDate ?? '9999-12-31',
+    })
+  }, [state.goals, filter, sort, query])
+
+  const compact = density === 'compact' ? 'is-compact' : ''
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -55,10 +89,11 @@ export function GoalsView() {
       </form>
 
       <section className="module-card">
-        <div className="module-card__head"><h2><Target size={17} /> Seus objetivos</h2><span className="badge">{stats.total}</span></div>
-        {state.goals.length ? (
-          <ul className="module-list">
-            {state.goals.map((goal) => (
+        <div className="module-card__head"><h2><Target size={17} /> Seus objetivos</h2><span className="badge">{visibleGoals.length}</span></div>
+        <PresetsToolbar area="goals" filters={FILTERS} sorts={SORTS} placeholder="Buscar objetivos..." />
+        {visibleGoals.length ? (
+          <ul className={`module-list ${compact}`}>
+            {visibleGoals.map((goal) => (
               <li key={goal.id} className={`module-row ${goal.status === 'done' ? 'is-done' : ''}`}>
                 <div className="module-row__body">
                   <div className="module-row__title">
@@ -84,7 +119,11 @@ export function GoalsView() {
             ))}
           </ul>
         ) : (
-          <EmptyState icon={<Target size={22} />} title="Nenhum objetivo ainda" description="Crie um objetivo para acompanhar seu progresso de forma real." />
+          <EmptyState
+            icon={<Target size={22} />}
+            title={state.goals.length ? 'Nenhum objetivo corresponde' : 'Nenhum objetivo ainda'}
+            description={state.goals.length ? 'Ajuste os filtros ou a busca para ver seus objetivos.' : 'Crie um objetivo para acompanhar seu progresso de forma real.'}
+          />
         )}
       </section>
 

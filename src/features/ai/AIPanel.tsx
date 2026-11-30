@@ -15,6 +15,12 @@ import { Button, IconButton } from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/Modal'
 import { Markdown } from '../../components/ui/Markdown'
 import { askConversation, conversationStatus, type AIStatus } from '../../services/aiClient'
+import { spotifyControl, spotifySearch, spotifyStatus, type SpotifyAction } from '../../services/spotifyClient'
+import {
+  applyAreaPreset, createAreaPreset, findAreaPresetByName, getViewPresetsSnapshot,
+  type PresetArea, type ViewState,
+} from '../../lib/viewPresets'
+import { findDashboardPresetByName } from '../../lib/dashboardPresets'
 import { useWorkspace } from '../../state/context'
 
 interface AIPanelProps {
@@ -33,6 +39,11 @@ const CHART_LABELS: Record<ChartKind, string> = {
   routines: 'Rotinas',
   manual: 'Valores manuais',
 }
+
+const SPOTIFY_ACTIONS = new Set(['play', 'pause', 'next', 'previous'])
+const PRESET_AREAS = new Set<PresetArea>([
+  'pages', 'routines', 'agenda', 'goals', 'habits', 'projects', 'databases', 'finance', 'media',
+])
 
 
 
@@ -95,6 +106,10 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
     actions.setAgentChat(nextChat)
     setInput('')
 
+    const [spotifySnapshot, viewPresets] = await Promise.all([
+      preferences.aiPermissions.readData ? spotifyStatus() : Promise.resolve(undefined),
+      preferences.aiPermissions.readData ? getViewPresetsSnapshot() : Promise.resolve(undefined),
+    ])
     const context = preferences.aiPermissions.readData
       ? {
         pages: state.pages,
@@ -115,6 +130,10 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
           accent: preferences.accent,
           font: preferences.font,
         },
+        viewPresets,
+        spotify: spotifySnapshot
+          ? { configured: spotifySnapshot.configured, connected: spotifySnapshot.connected }
+          : undefined,
       }
       : undefined
 
@@ -122,19 +141,29 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
       const response = await askConversation({ prompt, context, history })
       let memory = state.agentMemory
       let appliedCount = 0
-      const resolvedProposals = response.proposals.map((proposal) => {
-        if (proposal.requiresApproval) return proposal
-        const result = executeProposal(proposal, memory)
+      let failedCount = 0
+      const resolvedProposals: AgentProposal[] = []
+      for (const proposal of response.proposals) {
+        if (proposal.requiresApproval) {
+          resolvedProposals.push(proposal)
+          continue
+        }
+        const result = await executeProposal(proposal, memory)
         memory = result.memory
         if (result.applied) {
           appliedCount += 1
-          return { ...proposal, status: 'applied' as const }
+          resolvedProposals.push({ ...proposal, status: 'applied' })
+        } else {
+          failedCount += 1
+          resolvedProposals.push(proposal)
         }
-        return proposal
-      })
+      }
+      const reply = failedCount
+        ? `${response.message}\n\nNão consegui concluir ${failedCount === 1 ? 'uma ação' : `${failedCount} ações`}. Verifique a conexão ou o item citado e tente novamente.`
+        : response.message
       actions.setAgentChat([
         ...nextChat,
-        makeChatMessage('agent', response.message, resolvedProposals),
+        makeChatMessage('agent', reply, resolvedProposals),
       ])
       if (appliedCount > 0) actions.notify(appliedCount === 1 ? 'Ação aplicada.' : `${appliedCount} ações aplicadas.`)
     } catch (error) {
@@ -175,10 +204,10 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
       : message))
   }
 
-  const executeProposal = (
+  const executeProposal = async (
     proposal: AgentProposal,
     memory: typeof state.agentMemory,
-  ): { applied: boolean; memory: typeof state.agentMemory } => {
+  ): Promise<{ applied: boolean; memory: typeof state.agentMemory }> => {
     const payload = proposal.payload
     const permissions = state.preferences.aiPermissions
     const destructive = proposal.kind === 'delete-agenda-entry' || proposal.kind === 'forget-fact' || proposal.kind === 'forget-route'
@@ -412,6 +441,96 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
         actions.addDatabaseRow(databaseId)
         return { applied: true, memory }
       }
+      case 'add-project-task': {
+        const projectId = String(payload.projectId ?? '')
+        const task = String(payload.text ?? '').trim()
+        if (!task || !state.projects.some((project) => project.id === projectId)) return { applied: false, memory }
+        actions.addProjectTask(projectId, task)
+        return { applied: true, memory }
+      }
+      case 'spotify-control': {
+        const action = String(payload.action ?? '')
+        if (!SPOTIFY_ACTIONS.has(action)) return { applied: false, memory }
+        const status = await spotifyStatus()
+        if (!status.configured) {
+          actions.notify('O login do Spotify ainda não está configurado. O player por link continua funcionando.')
+          return { applied: false, memory }
+        }
+        if (!status.connected) {
+          actions.notify('Conecte sua conta no widget Música para eu controlar o Spotify.')
+          return { applied: false, memory }
+        }
+        try {
+          await spotifyControl(action as SpotifyAction)
+          return { applied: true, memory }
+        } catch (controlError) {
+          actions.notify(controlError instanceof Error ? controlError.message : 'Não foi possível controlar o Spotify.')
+          return { applied: false, memory }
+        }
+      }
+      case 'spotify-play': {
+        const query = String(payload.query ?? '').trim()
+        if (!query) return { applied: false, memory }
+        const status = await spotifyStatus()
+        if (!status.configured) {
+          actions.notify('O login do Spotify ainda não está configurado. O player por link continua funcionando.')
+          return { applied: false, memory }
+        }
+        if (!status.connected) {
+          actions.notify('Conecte sua conta no widget Música para eu tocar no Spotify.')
+          return { applied: false, memory }
+        }
+        try {
+          const results = await spotifySearch(query, 1)
+          if (!results.length) {
+            actions.notify(`Não encontrei “${query}” no Spotify.`)
+            return { applied: false, memory }
+          }
+          await spotifyControl('playUri', results[0].uri)
+          return { applied: true, memory }
+        } catch (playError) {
+          actions.notify(playError instanceof Error ? playError.message : 'Não foi possível tocar no Spotify.')
+          return { applied: false, memory }
+        }
+      }
+      case 'apply-area-preset': {
+        const area = String(payload.area ?? '') as PresetArea
+        if (!PRESET_AREAS.has(area)) return { applied: false, memory }
+        const found = await findAreaPresetByName(area, String(payload.name ?? ''))
+        if (!found || !(await applyAreaPreset(area, found.id))) {
+          actions.notify('Não encontrei esse preset de visualização.')
+          return { applied: false, memory }
+        }
+        return { applied: true, memory }
+      }
+      case 'create-area-preset': {
+        const area = String(payload.area ?? '') as PresetArea
+        const name = String(payload.name ?? '').trim()
+        if (!PRESET_AREAS.has(area) || !name) return { applied: false, memory }
+        const view = payload.view && typeof payload.view === 'object' && !Array.isArray(payload.view)
+          ? payload.view as Partial<ViewState>
+          : undefined
+        const created = await createAreaPreset(area, name, view)
+        if (!created) {
+          actions.notify('Não foi possível salvar o preset. Use um nome curto e tente novamente.')
+          return { applied: false, memory }
+        }
+        return { applied: true, memory }
+      }
+      case 'apply-dashboard-preset': {
+        const preset = findDashboardPresetByName(String(payload.name ?? ''))
+        if (!preset) {
+          actions.notify('Não encontrei esse preset do dashboard.')
+          return { applied: false, memory }
+        }
+        actions.updatePreferences({
+          dashboard: {
+            ...state.preferences.dashboard,
+            widgets: preset.widgets.map((widget) => ({ ...widget })),
+          },
+        })
+        return { applied: true, memory }
+      }
       default: {
         actions.notify('Esta proposta precisa ser aplicada na própria página.')
         return { applied: false, memory }
@@ -419,8 +538,8 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
     }
   }
 
-  const applyProposal = (message: AgentMessage, proposal: AgentProposal) => {
-    const result = executeProposal(proposal, state.agentMemory)
+  const applyProposal = async (message: AgentMessage, proposal: AgentProposal) => {
+    const result = await executeProposal(proposal, state.agentMemory)
     if (!result.applied) {
       actions.notify('Não foi possível aplicar esta ação. Verifique as permissões ou os dados.')
       return
@@ -550,7 +669,7 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
                           <div className="ai-chat__proposal" key={proposal.id}>
                             <strong>{proposal.description}</strong>
                             <div className="ai-chat__proposal-actions">
-                              <button type="button" onClick={() => applyProposal(message, proposal)}>Aplicar</button>
+                              <button type="button" onClick={() => { void applyProposal(message, proposal) }}>Aplicar</button>
                               <button type="button" onClick={() => setProposalStatus(message.id, proposal.id, 'dismissed')}>
                                 Dispensar
                               </button>

@@ -4,10 +4,28 @@ import type { MediaItem, MediaKind, MediaStatus } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, Field, Input, Segmented } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
+import { PresetsToolbar } from '../../components/ui/PresetsToolbar'
 import { useWorkspace } from '../../state/context'
+import { matchesQuery, sortBy, useViewPresets } from '../../lib/viewPresets'
 
 const KIND_LABEL: Record<MediaKind, string> = { music: 'Música', video: 'Vídeo', podcast: 'Podcast', book: 'Livro', article: 'Artigo', other: 'Outro' }
 const STATUS_LABEL: Record<MediaStatus, string> = { planned: 'Quero ver/ouvir', doing: 'Em andamento', done: 'Concluído' }
+
+const FILTERS = [
+  { id: 'all', label: 'Todos' },
+  { id: 'planned', label: 'Quero ver/ouvir' },
+  { id: 'doing', label: 'Em andamento' },
+  { id: 'done', label: 'Concluídos' },
+  { id: 'music', label: 'Música' },
+  { id: 'video', label: 'Vídeo' },
+  { id: 'podcast', label: 'Podcast' },
+]
+
+const SORTS = [
+  { id: 'recent', label: 'Recentes' },
+  { id: 'title', label: 'Título' },
+  { id: 'kind', label: 'Tipo' },
+]
 
 function toEmbed(url: string): string | null {
   try {
@@ -27,12 +45,38 @@ function toEmbed(url: string): string | null {
 
 export function MediaView() {
   const { state, actions } = useWorkspace()
+  const { filter, sort, query, density } = useViewPresets('media').view
   const [title, setTitle] = useState('')
   const [kind, setKind] = useState<MediaKind>('music')
   const [url, setUrl] = useState('')
   const [status, setStatus] = useState<MediaStatus>('planned')
   const [notes, setNotes] = useState('')
   const [deleteFor, setDeleteFor] = useState<MediaItem | null>(null)
+
+  const visibleMedia = useMemo(() => {
+    const filtered = state.media.filter((item) => {
+      if (filter === 'planned' && item.status !== 'planned') return false
+      if (filter === 'doing' && item.status !== 'doing') return false
+      if (filter === 'done' && item.status !== 'done') return false
+      if (filter === 'music' && item.kind !== 'music') return false
+      if (filter === 'video' && item.kind !== 'video') return false
+      if (filter === 'podcast' && item.kind !== 'podcast') return false
+      return matchesQuery(query, [
+        item.title,
+        KIND_LABEL[item.kind],
+        STATUS_LABEL[item.status],
+        item.notes,
+        item.url,
+      ])
+    })
+    return sortBy(filtered, sort, {
+      recent: (item) => item.updatedAt,
+      title: (item) => item.title,
+      kind: (item) => KIND_LABEL[item.kind],
+    })
+  }, [state.media, filter, sort, query])
+
+  const compact = density === 'compact' ? 'is-compact' : ''
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -77,10 +121,11 @@ export function MediaView() {
       </form>
 
       <section className="module-card">
-        <div className="module-card__head"><h2><Music2 size={17} /> Biblioteca</h2><span className="badge">{state.media.length}</span></div>
-        {state.media.length ? (
-          <ul className="module-list">
-            {state.media.map((item) => {
+        <div className="module-card__head"><h2><Music2 size={17} /> Biblioteca</h2><span className="badge">{visibleMedia.length}</span></div>
+        <PresetsToolbar area="media" filters={FILTERS} sorts={SORTS} placeholder="Buscar mídia..." />
+        {visibleMedia.length ? (
+          <ul className={`module-list ${compact}`}>
+            {visibleMedia.map((item) => {
               const embed = item.url ? toEmbed(item.url) : null
               return (
                 <li key={item.id} className="module-row module-row--media">
@@ -104,7 +149,13 @@ export function MediaView() {
               )
             })}
           </ul>
-        ) : <EmptyState icon={<Film size={22} />} title="Nenhum item de mídia" description="Adicione links de música, vídeo, podcast ou leitura para acompanhar aqui." />}
+        ) : (
+          <EmptyState
+            icon={<Film size={22} />}
+            title={state.media.length ? 'Nenhum item corresponde' : 'Nenhum item de mídia'}
+            description={state.media.length ? 'Ajuste os filtros ou a busca para ver sua biblioteca.' : 'Adicione links de música, vídeo, podcast ou leitura para acompanhar aqui.'}
+          />
+        )}
       </section>
 
       <ConfirmDialog open={!!deleteFor} title={`Excluir “${deleteFor?.title ?? ''}”?`} description="Este item será removido da sua biblioteca." confirmLabel="Excluir" onCancel={() => setDeleteFor(null)} onConfirm={() => { if (deleteFor) actions.deleteMediaItem(deleteFor.id); setDeleteFor(null) }} />

@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ImageIcon, Plus, Trash2 } from 'lucide-react'
 import type { ID, PageProperty } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, Input } from '../../components/ui/Controls'
 import { EmojiPicker } from '../../components/ui/EmojiPicker'
+import { PresetsToolbar } from '../../components/ui/PresetsToolbar'
 import { useWorkspace } from '../../state/context'
 import { createId } from '../../lib/id'
 import { childrenOf } from '../../lib/tree'
+import { matchesQuery, sortBy, useViewPresets } from '../../lib/viewPresets'
 import { Banner } from './Banner'
 import { BannerEditor } from './BannerEditor'
 import { BlockEditor } from './BlockEditor'
@@ -17,12 +19,48 @@ interface PageViewProps {
   onNavigate: (view: View) => void
 }
 
+const FILTERS = [
+  { id: 'all', label: 'Todas' },
+  { id: 'favorites', label: 'Favoritas' },
+  { id: 'recent', label: 'Recentes' },
+]
+
+const SORTS = [
+  { id: 'recent', label: 'Recentes' },
+  { id: 'name', label: 'Nome' },
+  { id: 'updated', label: 'Atualizadas' },
+]
+
+const RECENT_WINDOW = 7 * 24 * 60 * 60 * 1000
+
 export function PageView({ id, onNavigate }: PageViewProps) {
   const { state, actions } = useWorkspace()
+  const { filter, sort, query, density } = useViewPresets('pages').view
   const [bannerOpen, setBannerOpen] = useState(false)
   const [newProperty, setNewProperty] = useState(false)
   const [propertyDraft, setPropertyDraft] = useState({ key: '', value: '' })
   const page = state.pages.find((entry) => entry.id === id)
+
+  const visiblePages = useMemo(() => {
+    const cutoff = Date.now() - RECENT_WINDOW
+    const filtered = state.pages.filter((entry) => {
+      if (filter === 'favorites' && !entry.favorite) return false
+      if (filter === 'recent' && entry.updatedAt < cutoff) return false
+      return matchesQuery(query, [
+        entry.title,
+        entry.icon,
+        entry.description,
+        ...entry.properties.flatMap((property) => [property.key, property.value]),
+      ])
+    })
+    return sortBy(filtered, sort, {
+      recent: (entry) => entry.createdAt,
+      name: (entry) => entry.title,
+      updated: (entry) => entry.updatedAt,
+    })
+  }, [state.pages, filter, sort, query])
+
+  const compact = density === 'compact' ? 'is-compact' : ''
 
   if (!page) {
     return (
@@ -101,6 +139,32 @@ export function PageView({ id, onNavigate }: PageViewProps) {
           </div>
         </div>
       </div>
+
+      <section className="module-card page-explorer">
+        <div className="module-card__head"><h2>Páginas</h2><span className="badge">{visiblePages.length}</span></div>
+        <PresetsToolbar area="pages" filters={FILTERS} sorts={SORTS} placeholder="Buscar páginas..." />
+        {visiblePages.length ? (
+          <ul className={`module-list ${compact}`}>
+            {visiblePages.map((entry) => (
+              <li key={entry.id} className={`module-row ${entry.id === page.id ? 'is-active' : ''}`}>
+                <button type="button" className="page-explorer__link" onClick={() => onNavigate({ kind: 'page', id: entry.id })}>
+                  <span aria-hidden="true">{entry.icon}</span>
+                  <span className="module-row__body">
+                    <strong>{entry.title}</strong>
+                    <small className="muted">{entry.description || 'Sem descrição'}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState
+            icon={<span>📄</span>}
+            title="Nenhuma página corresponde"
+            description="Ajuste os filtros ou a busca para encontrar outra página."
+          />
+        )}
+      </section>
 
       {(page.properties.length > 0 || newProperty) && (
         <section className="page-properties">

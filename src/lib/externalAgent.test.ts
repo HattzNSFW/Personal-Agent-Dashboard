@@ -111,6 +111,57 @@ describe('parseExternalReply', () => {
     expect(result.proposals.every((p) => p.requiresApproval === false)).toBe(true)
   })
 
+  it('aceita Spotify, presets e tarefa de projeto com payloads validados', () => {
+    const music = parseExternalReply([
+      '```json',
+      JSON.stringify([
+        { kind: 'spotify-control', payload: { action: 'next' } },
+        { kind: 'spotify-play', payload: { query: 'Bohemian Rhapsody' } },
+        { kind: 'add-project-task', payload: { projectId: 'proj_1', text: 'Revisar layout' } },
+      ]),
+      '```',
+    ].join('\n'))
+    const presets = parseExternalReply([
+      '```json',
+      JSON.stringify([
+        { kind: 'apply-area-preset', payload: { area: 'goals', name: 'Concluídos' } },
+        { kind: 'create-area-preset', payload: { area: 'media', name: 'Só filmes', view: { filter: 'video', density: 'compact' } } },
+        { kind: 'apply-dashboard-preset', payload: { name: 'Foco' } },
+      ]),
+      '```',
+    ].join('\n'))
+
+    expect(music.proposals.map((proposal) => proposal.kind)).toEqual([
+      'spotify-control', 'spotify-play', 'add-project-task',
+    ])
+    expect(presets.proposals.map((proposal) => proposal.kind)).toEqual([
+      'apply-area-preset', 'create-area-preset', 'apply-dashboard-preset',
+    ])
+    expect(music.proposals[0].payload).toEqual({ action: 'next' })
+    expect(presets.proposals[0].payload).toEqual({ area: 'goals', name: 'Concluídos' })
+    expect(presets.proposals[1].payload).toEqual({
+      area: 'media', name: 'Só filmes', view: { filter: 'video', density: 'compact' },
+    })
+    expect([...music.proposals, ...presets.proposals].every((proposal) => proposal.requiresApproval === false)).toBe(true)
+  })
+
+  it('rejeita ações de Spotify e presets com payloads inseguros', () => {
+    const result = parseExternalReply([
+      '```json',
+      JSON.stringify([
+        { kind: 'spotify-control', payload: { action: 'playUri', uri: 'spotify:track:fake' } },
+        { kind: 'spotify-play', payload: { uri: 'spotify:track:fake' } },
+        { kind: 'apply-area-preset', payload: { area: 'unknown', name: 'X' } },
+        { kind: 'create-area-preset', payload: { area: 'goals' } },
+        { kind: 'apply-dashboard-preset', payload: {} },
+        { kind: 'add-project-task', payload: { projectId: 'proj_1' } },
+      ]),
+      '```',
+    ].join('\n'))
+
+    expect(result.proposals).toHaveLength(0)
+  })
+
   it('rejeita payloads inválidos das novas ações', () => {
     const result = parseExternalReply([
       '```json',
@@ -213,6 +264,39 @@ describe('buildExternalMessages', () => {
     expect(system).toContain('"Livros" (0 colunas, 0 linhas)')
     expect(system).toContain('saídas R$ 25.00')
     expect(system).toContain('"Podcast X" (podcast, doing)')
+  })
+
+  it('resume Spotify e presets sem expor tokens', () => {
+    const messages = buildExternalMessages({
+      prompt: 'Aplique o preset Foco e toque algo',
+      context: {
+        pages: [],
+        blocks: [],
+        routines: { tasks: [], history: {} },
+        suggestionCount: 0,
+        spotify: { configured: true, connected: true },
+        viewPresets: {
+          goals: {
+            current: { filter: 'all', sort: 'recent', density: 'comfortable', query: '' },
+            activeId: null,
+            presets: [{
+              id: 'preset_1', name: 'Concluídos', area: 'goals',
+              view: { filter: 'done', sort: 'recent', density: 'comfortable', query: '' },
+              createdAt: 0, updatedAt: 0,
+            }],
+          },
+        },
+      },
+    })
+
+    const system = messages[0].content
+    expect(system).toContain('Spotify: login disponível; conta conectada.')
+    expect(system).toContain('goals: Concluídos')
+    expect(system).toContain('Presets do dashboard: Completo, Essencial, Foco, Minimalista.')
+    expect(system).toContain('spotify-control')
+    expect(system).toContain('spotify-play')
+    expect(system).toContain('apply-area-preset')
+    expect(system).not.toMatch(/sk-[A-Za-z0-9]{8,}|Bearer\s+\w+|client_secret/i)
   })
 
   it('funciona sem contexto do espaço', () => {

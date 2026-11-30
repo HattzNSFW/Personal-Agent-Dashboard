@@ -7,4 +7,16 @@ AI_MODEL = "openai/gpt-oss-20b"
 # AI_BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 # Restrinja quem pode chamar o proxy (separado por vírgulas).
+# O Worker sempre aceita também http://127.0.0.1:5173 para desenvolvimento local.
 ALLOWED_ORIGIN = "https://SEU-USUARIO.github.io,http://127.0.0.1:5173"
+
+# Callback público: cadastre esta URL em Spotify Developer Dashboard -> Redirect URIs.
+# Substitua SEU-WORKER pelo nome do seu Worker. Não é segredo.
+SPOTIFY_REDIRECT_URI = "https://SEU-WORKER.workers.dev/api/spotify/callback"
+
+# SEGREDOS: nunca coloque valores em wrangler.toml, .env com VITE_, chat ou repositório.
+# Cadastre cada um com `npx.cmd wrangler secret put <NOME>`:
+#   GROQ_API_KEY
+#   SPOTIFY_CLIENT_ID
+#   SPOTIFY_CLIENT_SECRET
+#   SPOTIFY_COOKIE_SECRET  (use um valor aleatório longo, ex.: 32+ caracteres)

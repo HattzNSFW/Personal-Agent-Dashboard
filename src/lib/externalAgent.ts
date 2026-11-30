@@ -5,6 +5,7 @@ import type { AIRequest } from '../services/aiTypes'
 import { createId } from './id'
 import { agentTone, agentToneLabel, EMPTY_AGENT_MEMORY, parseAgentTone } from './memory'
 import { isValidDateKey } from './schedule'
+import type { PresetArea } from './viewPresets'
 
 const PROPOSAL_KINDS: AgentProposalKind[] = [
   'create-page', 'create-task', 'create-routine', 'set-priority', 'complete-task',
@@ -12,7 +13,8 @@ const PROPOSAL_KINDS: AgentProposalKind[] = [
   'remember-fact', 'add-route', 'forget-fact', 'forget-route', 'set-work-window',
   'set-tone', 'create-goal', 'create-habit', 'create-project', 'add-finance-transaction',
   'create-media-item', 'update-goal', 'checkin-habit', 'update-project-status',
-  'toggle-project-task', 'update-media-status', 'add-database-row',
+  'toggle-project-task', 'update-media-status', 'add-database-row', 'add-project-task',
+  'spotify-control', 'spotify-play', 'apply-area-preset', 'create-area-preset', 'apply-dashboard-preset',
 ]
 
 const BLOCK_TYPES = new Set<Block['type']>([
@@ -25,6 +27,10 @@ const MEDIA_KINDS = new Set(['music', 'video', 'podcast', 'book', 'article', 'ot
 const MEDIA_STATUSES = new Set(['planned', 'doing', 'done'])
 const GOAL_STATUSES = new Set(['active', 'done', 'paused'])
 const PROJECT_STATUSES = new Set(['active', 'paused', 'done'])
+const SPOTIFY_ACTIONS = new Set(['play', 'pause', 'next', 'previous'])
+const PRESET_AREAS = new Set(['pages', 'routines', 'agenda', 'goals', 'habits', 'projects', 'databases', 'finance', 'media'])
+const PRESET_DENSITIES = new Set(['comfortable', 'compact'])
+const PRESET_KEY = /^[a-z0-9-]{1,40}$/
 
 const DESCRIPTIONS: Record<AgentProposalKind, string> = {
   'create-page': 'Criar página',
@@ -54,6 +60,12 @@ const DESCRIPTIONS: Record<AgentProposalKind, string> = {
   'toggle-project-task': 'Atualizar tarefa do projeto',
   'update-media-status': 'Atualizar status da mídia',
   'add-database-row': 'Adicionar linha à base',
+  'add-project-task': 'Adicionar tarefa ao projeto',
+  'spotify-control': 'Controlar o Spotify',
+  'spotify-play': 'Tocar música no Spotify',
+  'apply-area-preset': 'Aplicar preset de visualização',
+  'create-area-preset': 'Salvar preset de visualização',
+  'apply-dashboard-preset': 'Aplicar preset do dashboard',
 }
 
 const CONFIRMATION_KINDS = new Set<AgentProposalKind>([
@@ -87,6 +99,19 @@ function dateKey(value: unknown): string | null {
 
 function priority(value: unknown): 1 | 2 | 3 {
   return value === 2 || value === 3 ? value : 1
+}
+
+function presetViewPatch(value: unknown): Record<string, unknown> | null {
+  if (!isRecord(value)) return null
+  const patch: Record<string, unknown> = {}
+  const filter = text(value.filter, 40)
+  if (filter && PRESET_KEY.test(filter)) patch.filter = filter
+  const sort = text(value.sort, 40)
+  if (sort && PRESET_KEY.test(sort)) patch.sort = sort
+  const density = text(value.density, 20)
+  if (density && PRESET_DENSITIES.has(density)) patch.density = density
+  if (typeof value.query === 'string') patch.query = text(value.query, 120) ?? ''
+  return Object.keys(patch).length ? patch : null
 }
 
 function payloadFor(kind: AgentProposalKind, raw: unknown): Record<string, unknown> | null {
@@ -293,6 +318,35 @@ function payloadFor(kind: AgentProposalKind, raw: unknown): Record<string, unkno
       const databaseId = text(raw.databaseId, 120)
       return databaseId ? { databaseId } : null
     }
+    case 'add-project-task': {
+      const projectId = text(raw.projectId, 120)
+      const task = text(raw.text, 500)
+      return projectId && task ? { projectId, text: task } : null
+    }
+    case 'spotify-control': {
+      const action = String(raw.action ?? '')
+      return SPOTIFY_ACTIONS.has(action) ? { action } : null
+    }
+    case 'spotify-play': {
+      const query = text(raw.query, 120)
+      return query ? { query } : null
+    }
+    case 'apply-area-preset': {
+      const area = String(raw.area ?? '')
+      const name = text(raw.name, 60)
+      return PRESET_AREAS.has(area) && name ? { area, name } : null
+    }
+    case 'create-area-preset': {
+      const area = String(raw.area ?? '')
+      const name = text(raw.name, 60)
+      if (!PRESET_AREAS.has(area) || !name) return null
+      const viewPatch = presetViewPatch(raw.view)
+      return viewPatch ? { area, name, view: viewPatch } : { area, name }
+    }
+    case 'apply-dashboard-preset': {
+      const name = text(raw.name, 60)
+      return name ? { name } : null
+    }
     default:
       return null
   }
@@ -447,6 +501,25 @@ function summarizeContext(request: AIRequest): string {
   const mediaSummary = Object.entries(mediaByStatus).map(([status, count]) => `${status}: ${count}`).join(', ')
   lines.push(`Mídia: ${mediaSummary || 'nenhuma'}${media.length ? `; itens: ${media.join('; ')}` : ''}.`)
 
+  if (context.spotify) {
+    const configured = context.spotify.configured === true
+    const connected = context.spotify.connected === true
+    lines.push(`Spotify: ${configured ? 'login disponível' : 'login ainda não configurado'}; conta ${connected ? 'conectada' : 'não conectada'}.`)
+  }
+
+  const presetNames = (area: string) => (context.viewPresets?.[area as PresetArea]?.presets ?? [])
+    .slice(0, 8)
+    .map((preset) => preset.name)
+    .join('; ')
+  const areaPresets = [...PRESET_AREAS]
+    .map((area) => {
+      const names = presetNames(area)
+      return names ? `${area}: ${names}` : null
+    })
+    .filter((line): line is string => line !== null)
+  lines.push(`Presets de visualização: ${areaPresets.join(' | ') || 'nenhum'}.`)
+  lines.push('Presets do dashboard: Completo, Essencial, Foco, Minimalista.')
+
   lines.push(`Lembretes: ${memory.facts.slice(0, 8).map((fact) => fact.text).join('; ') || 'nenhum'}.`)
   lines.push(`Destinos: ${memory.routes.slice(0, 8)
     .map((route) => `${route.keywords.join('/')}→${pageName(route.pageId)}`).join('; ') || 'nenhum'}.`)
@@ -472,7 +545,9 @@ export function buildExternalMessages(request: AIRequest): ModelMessage[] {
     `Modo de fala obrigatório: ${tone}. Amigável = acolhedor e leve; Direto = curto e sem rodeios; Detalhista = explica contexto e motivo. Se o usuário pedir para mudar o estilo, responda no novo estilo a partir daí.`,
     'Seja concreto e útil: use nomes, títulos, datas, valores e status reais do espaço quando eles existirem. Evite respostas genéricas; quando resumir, destaque o que importa agora (prazos, pendências, progresso, próximos compromissos).',
     'Você não altera o workspace diretamente pelo texto: mudanças reais acontecem por propostas no formato JSON. Para ações seguras, inclua a proposta e fale de forma natural; o app aplica essas ações automaticamente.',
-    'Ações seguras incluem: criar página/tarefa/rotina/bloco/objetivo/hábito/projeto, registrar finanças, adicionar mídia, agendar, concluir tarefa, definir prioridade, ajustar gráfico, atualizar progresso/status de objetivo, registrar check-in de hábito, atualizar status de projeto, concluir/desmarcar tarefa de projeto, atualizar status de mídia, adicionar linha em base de dados, lembrar, definir destino, ajustar horários e mudar tom.',
+    'Ações seguras incluem: criar página/tarefa/rotina/bloco/objetivo/hábito/projeto, registrar finanças, adicionar mídia, agendar, concluir tarefa, definir prioridade, ajustar gráfico, atualizar progresso/status de objetivo, registrar check-in de hábito, atualizar status de projeto, concluir/desmarcar tarefa de projeto, adicionar tarefa em projeto, atualizar status de mídia, adicionar linha em base de dados, criar/aplicar presets de visualização, aplicar preset do dashboard, controlar o Spotify e tocar música quando a conta estiver conectada, lembrar, definir destino, ajustar horários e mudar tom.',
+    'Para o Spotify use spotify-control apenas com action "play", "pause", "next" ou "previous", e spotify-play apenas com query (nome da faixa ou artista). Nunca invente URI, link ou credencial. Se a conta não estiver conectada, diga para conectar no widget Música do dashboard; se o login não estiver configurado, diga que ainda não está disponível e que o player por link continua funcionando.',
+    'Para presets use apply-area-preset ou create-area-preset com area e name; o app resolve o nome internamente. Em create-area-preset, view é opcional e aceita filter, sort, density ("comfortable" ou "compact") e query. Para o dashboard use apply-dashboard-preset com name (Completo, Essencial, Foco ou Minimalista). Nunca peça ao usuário para informar IDs.',
     'Se faltar informação essencial para agir com segurança, faça exatamente 1 pergunta objetiva e curta, oferecendo a opção mais provável quando possível. Nunca peça ou mencione IDs ao usuário.',
     'Pode guardar preferências úteis do usuário (inclusive música ou serviço preferido) como lembrete, mas nunca salve chaves, tokens, senhas ou credenciais.',
     `Quando houver mudança no workspace, inclua no máximo 3 propostas, cada uma em um bloco de código json separado, com {"kind", "description", "payload"}. Kinds permitidos: ${schemas}. Não force o prefixo "Proponho..."; escreva naturalmente.`,
@@ -481,6 +556,7 @@ export function buildExternalMessages(request: AIRequest): ModelMessage[] {
     'Quando o usuário citar algo pelo nome, localize o item correspondente no contexto e use o ID interno no payload. Quando citar uma página, localize a página correspondente no contexto e use o ID interno dela no payload. Se houver mais de um item com nome parecido, pergunte qual deles pelo nome/título/valor visível, nunca por ID. Se não existir, pergunte qual item existente usar ou ofereça criar.',
     'Para compromissos da agenda, identifique pelo título, data e horário. Se houver ambiguidade, pergunte qual compromisso pelo nome/data/horário, nunca por ID. Ao propor excluir agenda, use o id interno no payload, mas descreva claramente qual compromisso será removido.',
     'Para check-in de hábito, use a data informada pelo usuário; se ele disser "hoje", use a data de hoje do contexto. Para tarefa de projeto, identifique pelo nome do projeto e pelo texto da tarefa.',
+    'Se uma ação não puder ser concluída, diga em uma frase o que faltou e qual é o próximo passo. Nunca afirme que tocou, salvou ou aplicou algo se a ação não foi realmente concluída.',
     'Se não precisar propor nada, responda apenas em texto, sem bloco json.',
     `Dados do espaço:\n${summarizeContext(request)}`,
   ].join('\n')

@@ -1,15 +1,22 @@
 /**
- * Proxy de IA do Personal OS.
+ * Proxy de IA do Personal OS e OAuth do Spotify.
  *
- * A chave da API fica apenas nas variáveis deste servidor (GROQ_API_KEY).
- * O navegador envia só as mensagens da conversa e recebe `{ content }`.
+ * As credenciais ficam apenas nas variáveis deste servidor. O navegador
+ * envia só as mensagens da conversa e recebe `{ content }`; no fluxo do
+ * Spotify recebe apenas estado da reprodução e respostas de comando.
  * Nenhuma credencial é devolvida ao cliente.
  */
+import { allowedOriginCorsHeaders, handleSpotify } from './spotify'
+
 interface Env {
   GROQ_API_KEY: string
   AI_MODEL?: string
   AI_BASE_URL?: string
   ALLOWED_ORIGIN?: string
+  SPOTIFY_CLIENT_ID?: string
+  SPOTIFY_CLIENT_SECRET?: string
+  SPOTIFY_REDIRECT_URI?: string
+  SPOTIFY_COOKIE_SECRET?: string
 }
 
 type Role = 'system' | 'user' | 'assistant'
@@ -30,24 +37,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * CORS do chat. Usa a mesma regra dos endpoints do Spotify: origem liberada
+ * recebe credenciais, origem não liberada recebe `null` sem credenciais e
+ * nunca é usado `Access-Control-Allow-Origin: *`.
+ */
 function corsHeaders(origin: string | null, env: Env): Record<string, string> {
-  const allowed = (env.ALLOWED_ORIGIN ?? '')
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-  const allowOrigin = !origin
-    ? '*'
-    : allowed.length === 0 || allowed.includes(origin)
-      ? origin
-      : 'null'
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'content-type',
-    'Access-Control-Max-Age': '86400',
-    Vary: 'Origin',
-    'Cache-Control': 'no-store',
-  }
+  return allowedOriginCorsHeaders(origin, env)
 }
 
 function json(body: unknown, status: number, headers: Record<string, string>): Response {
@@ -86,6 +82,11 @@ function upstreamError(status: number): { message: string; code: number } {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url)
+    if (url.pathname === '/api/spotify' || url.pathname.startsWith('/api/spotify/')) {
+      return handleSpotify(request, env, url)
+    }
+
     const headers = corsHeaders(request.headers.get('Origin'), env)
 
     if (request.method === 'OPTIONS') {

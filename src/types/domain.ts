@@ -8,6 +8,7 @@ export type AccentColor = 'blue' | 'silver' | 'violet' | 'emerald' | 'amber' | '
 
 export type DashboardWidgetId =
   | 'overview'
+  | 'music'
   | 'tasks'
   | 'routines'
   | 'agenda'
@@ -213,6 +214,12 @@ export type AgentProposalKind =
   | 'toggle-project-task'
   | 'update-media-status'
   | 'add-database-row'
+  | 'add-project-task'
+  | 'spotify-control'
+  | 'spotify-play'
+  | 'apply-area-preset'
+  | 'create-area-preset'
+  | 'apply-dashboard-preset'
 
 export interface AgentProposal {
   id: ID

@@ -3,6 +3,7 @@ import type {
   MediaItem, Page, Preferences, Project, RoutinesData,
 } from '../types/domain'
 import { createId } from './id'
+import type { ViewPresetsData } from './viewPresets'
 
 export type {
   AgentMessage, AgentProposal, AgentProposalKind,
@@ -25,6 +26,10 @@ export interface AgentContext {
   media?: MediaItem[]
   /** Preferências relevantes para personalizar respostas (sem segredos). */
   preferences?: Pick<Preferences, 'theme' | 'accent' | 'font'>
+  /** Presets salvos no navegador, apenas nomes/configurações de interface. */
+  viewPresets?: ViewPresetsData
+  /** Estado público da integração com Spotify (nunca tokens). */
+  spotify?: { configured?: boolean; connected?: boolean }
 }
 
 export interface AgentReply {

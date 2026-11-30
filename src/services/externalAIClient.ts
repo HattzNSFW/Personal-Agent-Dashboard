@@ -16,7 +16,7 @@ class ProxyError extends Error {
 export function proxyStatus(): AIStatus {
   return {
     available: true,
-    reason: 'Suas mensagens são processadas pelo serviço de IA do Personal OS.',
+    reason: 'Posso organizar seus módulos, criar presets e controlar o Spotify quando a conta estiver conectada.',
   }
 }
 

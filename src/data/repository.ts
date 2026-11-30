@@ -12,6 +12,7 @@ import { inferExampleStatus } from '../lib/presets'
 export const DEFAULT_DASHBOARD_LAYOUT: Preferences['dashboard'] = {
   widgets: [
     { id: 'overview', visible: true, size: 'wide' },
+    { id: 'music', visible: true, size: 'wide' },
     { id: 'tasks', visible: true, size: 'md' },
     { id: 'routines', visible: true, size: 'md' },
     { id: 'agenda', visible: true, size: 'md' },

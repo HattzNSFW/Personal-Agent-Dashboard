@@ -1,11 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
-  ArrowRight, CalendarCheck2, CalendarClock, CheckCircle2, Clock3, Compass, LayoutGrid, ListTodo,
-  Plus, Sparkles, Star, StickyNote, Target, TrendingUp,
+  ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CalendarClock, CheckCircle2, Clock3, Compass, EyeOff, LayoutGrid, LayoutTemplate, ListTodo,
+  Plus, RotateCcw, Save, Settings2, Sparkles, Star, StickyNote, Target, Trash2, TrendingUp,
 } from 'lucide-react'
 import type { Block, DashboardWidgetId, Page } from '../../types/domain'
-import { Button } from '../../components/ui/Button'
-import { EmptyState } from '../../components/ui/Controls'
+import { Button, IconButton } from '../../components/ui/Button'
+import { EmptyState, Toggle } from '../../components/ui/Controls'
 import { AutoChart, DonutChart, MiniCalendar } from '../../components/charts/Charts'
 import { useWorkspace } from '../../state/context'
 import { useAssetUrl } from '../../hooks/useAssetUrl'
@@ -17,29 +17,10 @@ import { workWindow } from '../../lib/memory'
 import { comparePriority, PRIORITY_LABELS, priorityOf } from '../../lib/priority'
 import { dueTasks, formatRecurrence, isTaskDone, routineSummary, todayKey } from '../../lib/routines'
 import { formatRelative, formatToday, greetingForHour } from '../../lib/date'
+import { createId } from '../../lib/id'
 import type { View } from '../../components/layout/Sidebar'
+import { DASHBOARD_PRESETS, WIDGET_LABELS, type DashboardPreset } from '../../lib/dashboardPresets'
 import { MusicWidget } from './MusicWidget'
-
-type FixedWidgetId = DashboardWidgetId | 'music'
-type WidgetSize = 'sm' | 'md' | 'wide'
-
-/** Widgets fixos: mesma ordem e tamanho para todo mundo, sem painel de personalização. */
-const FIXED_WIDGETS: Array<{ id: FixedWidgetId; size: WidgetSize }> = [
-  { id: 'overview', size: 'wide' },
-  { id: 'music', size: 'wide' },
-  { id: 'tasks', size: 'md' },
-  { id: 'routines', size: 'md' },
-  { id: 'agenda', size: 'md' },
-  { id: 'goals', size: 'md' },
-  { id: 'progress', size: 'md' },
-  { id: 'activity-chart', size: 'md' },
-  { id: 'spaces-chart', size: 'md' },
-  { id: 'calendar', size: 'md' },
-  { id: 'upcoming-dates', size: 'md' },
-  { id: 'recent', size: 'md' },
-  { id: 'quick-access', size: 'md' },
-  { id: 'ai', size: 'md' },
-]
 
 interface DashboardProps {
   onNavigate: (view: View) => void
@@ -111,19 +92,152 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
   const recent = [...pages].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
   const quickAccess = pages.filter((page) => page.favorite).slice(0, 4)
   const generalQuick = quickAccess.length ? quickAccess : pages.slice(0, 4)
+  const [customizing, setCustomizing] = useState(false)
+  const [savedLayoutName, setSavedLayoutName] = useState('')
+  const [dragWidgetId, setDragWidgetId] = useState<DashboardWidgetId | null>(null)
   const layout = state.preferences.dashboard ?? DEFAULT_DASHBOARD_LAYOUT
   const heroAssetUrl = useAssetUrl(layout.hero.imageKind === 'asset' ? layout.hero.imageId : null)
   const heroGallerySrc = layout.hero.imageKind === 'gallery' ? GALLERY.find((item) => item.id === layout.hero.imageId)?.src ?? null : null
   const heroImageSrc = heroAssetUrl ?? heroGallerySrc
 
-  const isVisible = (id: FixedWidgetId) => {
-    if (id === 'progress' && !(showMetric('Progresso de hábitos') || showMetric('Tarefas concluídas'))) return false
-    if ((id === 'activity-chart' || id === 'recent') && !showMetric('Atividade recente')) return false
-    return true
+  const updateLayout = (widgets: typeof layout.widgets) => {
+    actions.updatePreferences({ dashboard: { ...layout, widgets } })
   }
 
-  const renderWidget = (id: FixedWidgetId) => {
-    const size = FIXED_WIDGETS.find((widget) => widget.id === id)?.size ?? 'md'
+  const moveWidget = (id: DashboardWidgetId, direction: 'up' | 'down') => {
+    const visibleIds = layout.widgets.filter((widget) => widget.visible).map((widget) => widget.id)
+    const visibleIndex = visibleIds.indexOf(id)
+    const swapVisibleIndex = direction === 'up' ? visibleIndex - 1 : visibleIndex + 1
+    if (visibleIndex < 0 || swapVisibleIndex < 0 || swapVisibleIndex >= visibleIds.length) return
+    const swapId = visibleIds[swapVisibleIndex]
+    const index = layout.widgets.findIndex((widget) => widget.id === id)
+    const swapIndex = layout.widgets.findIndex((widget) => widget.id === swapId)
+    if (index < 0 || swapIndex < 0) return
+    const next = [...layout.widgets]
+    const [item] = next.splice(index, 1)
+    const targetIndex = next.findIndex((widget) => widget.id === swapId)
+    next.splice(direction === 'up' ? targetIndex : targetIndex + 1, 0, item)
+    updateLayout(next)
+  }
+
+  const restoreLayout = () => actions.updatePreferences({ dashboard: DEFAULT_DASHBOARD_LAYOUT })
+
+  const applyPreset = (preset: DashboardPreset) => {
+    actions.updatePreferences({ dashboard: { ...layout, widgets: preset.widgets } })
+  }
+
+  const cycleSize = (id: DashboardWidgetId) => {
+    const order: Array<'sm' | 'md' | 'wide'> = ['sm', 'md', 'wide']
+    updateLayout(layout.widgets.map((widget) => {
+      if (widget.id !== id) return widget
+      const nextSize = order[(order.indexOf(widget.size) + 1) % order.length]
+      return { ...widget, size: nextSize }
+    }))
+  }
+
+  const updateHero = (patch: Partial<typeof layout.hero>) => {
+    actions.updatePreferences({ dashboard: { ...layout, hero: { ...layout.hero, ...patch } } })
+  }
+
+  const removeWidget = (id: DashboardWidgetId) => {
+    updateLayout(layout.widgets.map((widget) => widget.id === id ? { ...widget, visible: false } : widget))
+  }
+
+  const addWidget = (id: DashboardWidgetId) => {
+    const next = layout.widgets.map((widget) => widget.id === id ? { ...widget, visible: true } : widget)
+    const addedIndex = next.findIndex((widget) => widget.id === id)
+    if (addedIndex >= 0) {
+      const [added] = next.splice(addedIndex, 1)
+      let insertAt = next.length
+      for (let i = next.length - 1; i >= 0; i -= 1) {
+        if (next[i].visible) { insertAt = i + 1; break }
+      }
+      if (!next.some((w) => w.visible)) insertAt = 0
+      next.splice(insertAt, 0, added)
+    }
+    updateLayout(next)
+  }
+
+  const activePresetId = DASHBOARD_PRESETS.find((preset) => preset.widgets.every((pw, index) => {
+    const current = layout.widgets[index]
+    return current && current.id === pw.id && current.visible === pw.visible && current.size === pw.size
+  }))?.id ?? null
+
+  const hiddenWidgets = layout.widgets.filter((widget) => !widget.visible)
+
+  const saveCurrentLayout = () => {
+    const name = savedLayoutName.trim().slice(0, 60)
+    if (!name) return
+    const now = Date.now()
+    const entry = {
+      id: createId(),
+      name,
+      widgets: layout.widgets.map((widget) => ({ ...widget })),
+      hero: { ...layout.hero },
+      quickNote: layout.quickNote,
+      createdAt: now,
+      updatedAt: now,
+    }
+    actions.updatePreferences({
+      dashboard: { ...layout, savedLayouts: [entry, ...layout.savedLayouts].slice(0, 12) },
+    })
+    setSavedLayoutName('')
+  }
+
+  const applySavedLayout = (id: string) => {
+    const saved = layout.savedLayouts.find((item) => item.id === id)
+    if (!saved) return
+    actions.updatePreferences({
+      dashboard: {
+        ...layout,
+        widgets: saved.widgets.map((widget) => ({ ...widget })),
+        hero: { ...saved.hero },
+        quickNote: saved.quickNote,
+      },
+    })
+  }
+
+  const deleteSavedLayout = (id: string) => {
+    actions.updatePreferences({
+      dashboard: { ...layout, savedLayouts: layout.savedLayouts.filter((item) => item.id !== id) },
+    })
+  }
+
+  const renameSavedLayout = (id: string, name: string) => {
+    const trimmed = name.trim().slice(0, 60)
+    if (!trimmed) return
+    actions.updatePreferences({
+      dashboard: {
+        ...layout,
+        savedLayouts: layout.savedLayouts.map((item) => item.id === id ? { ...item, name: trimmed, updatedAt: Date.now() } : item),
+      },
+    })
+  }
+
+  const reorderWidgetsById = (fromId: DashboardWidgetId, toId: DashboardWidgetId) => {
+    if (fromId === toId) return
+    const ids = layout.widgets.map((w) => w.id)
+    const from = ids.indexOf(fromId)
+    const to = ids.indexOf(toId)
+    if (from < 0 || to < 0) return
+    ids.splice(from, 1)
+    ids.splice(to, 0, fromId)
+    const byId = new Map(layout.widgets.map((w) => [w.id, w]))
+    actions.updatePreferences({ dashboard: { ...layout, widgets: ids.map((id) => byId.get(id)!).filter(Boolean) } })
+  }
+
+  const resizeWidget = (id: DashboardWidgetId, size: 'sm' | 'md' | 'wide') => {
+    actions.updatePreferences({ dashboard: { ...layout, widgets: layout.widgets.map((w) => w.id === id ? { ...w, size } : w) } })
+  }
+
+  const isVisible = (id: DashboardWidgetId) => {
+    if (id === 'progress' && !(showMetric('Progresso de hábitos') || showMetric('Tarefas concluídas'))) return false
+    if ((id === 'activity-chart' || id === 'recent') && !showMetric('Atividade recente')) return false
+    return layout.widgets.find((widget) => widget.id === id)?.visible ?? true
+  }
+
+  const renderWidget = (id: DashboardWidgetId) => {
+    const size = layout.widgets.find((w) => w.id === id)?.size ?? 'md'
     const sizeClass = `widget--${size}`
     switch (id) {
       case 'music':
@@ -427,6 +541,9 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
           </p>
         </div>
         <div className="dashboard__hero-actions">
+          <Button variant="secondary" icon={<Settings2 size={16} />} onClick={() => setCustomizing((value) => !value)}>
+            Personalizar
+          </Button>
           <Button variant="primary" icon={<Plus size={16} />} onClick={() => {
             const id = actions.createPage()
             onNavigate({ kind: 'page', id })
@@ -436,8 +553,196 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
         </div>
       </header>
 
+      {customizing && (
+        <section className="dashboard-customize" aria-label="Personalizar dashboard">
+          <div className="dashboard-customize__head">
+            <div>
+              <h2>Personalizar dashboard</h2>
+              <p>Escolha um preset, ajuste o hero e adicione ou remova widgets. Tudo é salvo automaticamente.</p>
+            </div>
+            <Button variant="ghost" icon={<RotateCcw size={15} />} onClick={restoreLayout}>Restaurar padrão</Button>
+          </div>
+
+          <div className="dashboard-customize__section">
+            <h3><LayoutTemplate size={15} /> Presets de layout</h3>
+            <p className="dashboard-customize__hint">Presets mudam quais widgets aparecem, a ordem e o tamanho. Seu hero e sua nota rápida são mantidos.</p>
+            <div className="dashboard-preset-grid">
+              {DASHBOARD_PRESETS.map((preset) => {
+                const active = activePresetId === preset.id
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`dashboard-preset-card ${active ? 'is-active' : ''}`}
+                    onClick={() => applyPreset(preset)}
+                    aria-pressed={active}
+                  >
+                    <span className="dashboard-preset-card__name">{preset.name}</span>
+                    <span className="dashboard-preset-card__desc">{preset.description}</span>
+                    <span className="dashboard-preset-card__meta">{preset.widgets.filter((w) => w.visible).length} widgets</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="dashboard-customize__section">
+            <h3><Save size={15} /> Layouts salvos</h3>
+            <p className="dashboard-customize__hint">Salve sua combinação atual de widgets, hero e nota rápida para reaplicar depois.</p>
+            <div className="dashboard-saved-layouts__create">
+              <input
+                className="dashboard-saved-layouts__input"
+                value={savedLayoutName}
+                onChange={(e) => setSavedLayoutName(e.target.value)}
+                placeholder="Nome do layout (ex.: Trabalho, Estudo...)"
+                maxLength={60}
+              />
+              <Button variant="secondary" icon={<Save size={15} />} onClick={saveCurrentLayout} disabled={!savedLayoutName.trim()}>
+                Salvar layout atual
+              </Button>
+            </div>
+            {layout.savedLayouts.length > 0 ? (
+              <div className="dashboard-saved-layouts__list">
+                {layout.savedLayouts.map((item) => (
+                  <div key={item.id} className="dashboard-saved-layouts__item">
+                    <div className="dashboard-saved-layouts__info">
+                      <strong>{item.name}</strong>
+                      <small>{item.widgets.filter((w) => w.visible).length} widgets</small>
+                    </div>
+                    <div className="dashboard-customize__actions">
+                      <Button variant="ghost" onClick={() => applySavedLayout(item.id)}>Aplicar</Button>
+                      <Button variant="ghost" onClick={() => {
+                        const nextName = window.prompt('Novo nome do layout:', item.name)
+                        if (nextName) renameSavedLayout(item.id, nextName)
+                      }}>Renomear</Button>
+                      <button type="button" className="dashboard-customize__remove" onClick={() => deleteSavedLayout(item.id)} title="Excluir layout">
+                        <Trash2 size={14} />
+                        <span>Excluir</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="dashboard-customize__hint">Nenhum layout salvo ainda.</p>
+            )}
+          </div>
+
+          <div className="dashboard-customize__section">
+            <h3>Hero</h3>
+            <div className="dashboard-customize__hero-grid">
+              <Toggle label="Mostrar hero" checked={layout.hero.enabled} onChange={(enabled) => updateHero({ enabled })} />
+              <label className="dashboard-customize__field">
+                <span>Título (opcional)</span>
+                <input value={layout.hero.title} onChange={(e) => updateHero({ title: e.target.value })} placeholder="Deixe vazio para usar a saudação" />
+              </label>
+              <label className="dashboard-customize__field">
+                <span>Subtítulo (opcional)</span>
+                <input value={layout.hero.subtitle} onChange={(e) => updateHero({ subtitle: e.target.value })} placeholder="Deixe vazio para usar o resumo padrão" />
+              </label>
+              <label className="dashboard-customize__field">
+                <span>Imagem de capa</span>
+                <select
+                  value={layout.hero.imageKind && layout.hero.imageId ? `${layout.hero.imageKind}:${layout.hero.imageId}` : ''}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    if (!value) { updateHero({ imageKind: null, imageId: null }); return }
+                    const [kind, id] = value.split(':') as ['gallery' | 'asset', string]
+                    updateHero({ imageKind: kind, imageId: id })
+                  }}
+                >
+                  <option value="">Sem imagem</option>
+                  <optgroup label="Galeria">
+                    {GALLERY.map((item) => <option key={item.id} value={`gallery:${item.id}`}>{item.name}</option>)}
+                  </optgroup>
+                  {state.assets.filter((a) => a.type.startsWith('image/')).length > 0 && (
+                    <optgroup label="Seus assets">
+                      {state.assets.filter((a) => a.type.startsWith('image/')).map((asset) => <option key={asset.id} value={`asset:${asset.id}`}>{asset.name}</option>)}
+                    </optgroup>
+                  )}
+                </select>
+              </label>
+              <label className="dashboard-customize__field">
+                <span>Overlay</span>
+                <select value={layout.hero.overlay} onChange={(e) => updateHero({ overlay: e.target.value as typeof layout.hero.overlay })}>
+                  <option value="dark">Escuro</option>
+                  <option value="light">Claro</option>
+                  <option value="none">Nenhum</option>
+                </select>
+              </label>
+              <label className="dashboard-customize__field">
+                <span>Intensidade do overlay ({layout.hero.overlayIntensity}%)</span>
+                <input type="range" min={0} max={100} value={layout.hero.overlayIntensity} onChange={(e) => updateHero({ overlayIntensity: Number(e.target.value) })} />
+              </label>
+            </div>
+          </div>
+
+          <div className="dashboard-customize__section">
+            <h3>Widgets ativos</h3>
+            <p className="dashboard-customize__hint">Reordene, ajuste o tamanho ou remova widgets do seu dashboard.</p>
+            <div className="dashboard-customize__list">
+              {layout.widgets.filter((widget) => widget.visible).map((widget, index, visibleList) => (
+                <div key={widget.id} className="dashboard-customize__item">
+                  <div className="dashboard-customize__item-info">
+                    <span className="dashboard-customize__item-name">{WIDGET_LABELS[widget.id]}</span>
+                    <span className="dashboard-customize__item-size">{widget.size === 'sm' ? 'Pequeno' : widget.size === 'wide' ? 'Grande' : 'Médio'}</span>
+                  </div>
+                  <div className="dashboard-customize__actions">
+                    <button type="button" className="dashboard-customize__size" onClick={() => cycleSize(widget.id)} title="Alterar tamanho">
+                      {widget.size === 'sm' ? 'P' : widget.size === 'wide' ? 'G' : 'M'}
+                    </button>
+                    <IconButton label="Mover para cima" disabled={index === 0} onClick={() => moveWidget(widget.id, 'up')}><ArrowUp size={15} /></IconButton>
+                    <IconButton label="Mover para baixo" disabled={index === visibleList.length - 1} onClick={() => moveWidget(widget.id, 'down')}><ArrowDown size={15} /></IconButton>
+                    <button type="button" className="dashboard-customize__remove" onClick={() => removeWidget(widget.id)} title="Remover widget">
+                      <EyeOff size={14} />
+                      <span>Remover</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {hiddenWidgets.length > 0 && (
+              <div className="dashboard-customize__add">
+                <h4>Adicionar widgets</h4>
+                <p className="dashboard-customize__hint">Widgets disponíveis para colocar no seu dashboard.</p>
+                <div className="dashboard-customize__add-grid">
+                  {hiddenWidgets.map((widget) => (
+                    <button key={widget.id} type="button" className="dashboard-customize__add-card" onClick={() => addWidget(widget.id)}>
+                      <span className="dashboard-customize__add-name">{WIDGET_LABELS[widget.id]}</span>
+                      <span className="dashboard-customize__add-action"><Plus size={14} /> Adicionar</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       <div className="widget-grid">
-        {FIXED_WIDGETS.filter((widget) => isVisible(widget.id)).map((widget) => renderWidget(widget.id))}
+        {layout.widgets.filter((w) => isVisible(w.id)).map((w) => (
+          <div
+            key={w.id}
+            className={`widget-shell widget--${w.size} ${dragWidgetId === w.id ? 'is-dragging' : ''}`}
+            draggable
+            onDragStart={(e) => {
+              const target = e.target as HTMLElement
+              if (target.closest('button, a, input, textarea, select, [contenteditable="true"]')) { e.preventDefault(); return }
+              setDragWidgetId(w.id)
+            }}
+            onDragEnd={() => setDragWidgetId(null)}
+            onDragOver={(e) => { if (dragWidgetId) e.preventDefault() }}
+            onDrop={(e) => { e.preventDefault(); if (dragWidgetId) reorderWidgetsById(dragWidgetId, w.id); setDragWidgetId(null) }}
+          >
+            {renderWidget(w.id)}
+            <div className="widget-shell__resize" aria-label="Redimensionar widget">
+              <button type="button" className={w.size === 'sm' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'sm')} title="Pequeno">P</button>
+              <button type="button" className={w.size === 'md' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'md')} title="Médio">M</button>
+              <button type="button" className={w.size === 'wide' ? 'is-active' : ''} onClick={() => resizeWidget(w.id, 'wide')} title="Largo">G</button>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )

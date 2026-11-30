@@ -1,17 +1,59 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Check, FolderKanban, Plus, Trash2 } from 'lucide-react'
 import type { Project } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, Field, Input } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
+import { PresetsToolbar } from '../../components/ui/PresetsToolbar'
 import { useWorkspace } from '../../state/context'
+import { matchesQuery, sortBy, useViewPresets } from '../../lib/viewPresets'
+
+const STATUS_LABEL: Record<Project['status'], string> = { active: 'Ativo', paused: 'Pausado', done: 'Concluído' }
+
+const FILTERS = [
+  { id: 'all', label: 'Todos' },
+  { id: 'active', label: 'Ativos' },
+  { id: 'paused', label: 'Pausados' },
+  { id: 'done', label: 'Concluídos' },
+]
+
+const SORTS = [
+  { id: 'recent', label: 'Recentes' },
+  { id: 'name', label: 'Nome' },
+  { id: 'deadline', label: 'Prazo' },
+  { id: 'tasks', label: 'Tarefas' },
+]
 
 export function ProjectsView() {
   const { state, actions } = useWorkspace()
+  const { filter, sort, query, density } = useViewPresets('projects').view
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [taskDrafts, setTaskDrafts] = useState<Record<string, string>>({})
   const [deleteFor, setDeleteFor] = useState<Project | null>(null)
+
+  const visibleProjects = useMemo(() => {
+    const filtered = state.projects.filter((project) => {
+      if (filter === 'active' && project.status !== 'active') return false
+      if (filter === 'paused' && project.status !== 'paused') return false
+      if (filter === 'done' && project.status !== 'done') return false
+      return matchesQuery(query, [
+        project.name,
+        project.description,
+        STATUS_LABEL[project.status],
+        project.dueDate,
+        ...project.tasks.map((task) => task.text),
+      ])
+    })
+    return sortBy(filtered, sort, {
+      recent: (project) => project.updatedAt,
+      name: (project) => project.name,
+      deadline: (project) => project.dueDate ?? '9999-12-31',
+      tasks: (project) => project.tasks.length,
+    })
+  }, [state.projects, filter, sort, query])
+
+  const compact = density === 'compact' ? 'is-compact' : ''
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -42,10 +84,11 @@ export function ProjectsView() {
       </form>
 
       <section className="module-card">
-        <div className="module-card__head"><h2><FolderKanban size={17} /> Projetos</h2><span className="badge">{state.projects.length}</span></div>
-        {state.projects.length ? (
-          <div className="project-grid">
-            {state.projects.map((project) => {
+        <div className="module-card__head"><h2><FolderKanban size={17} /> Projetos</h2><span className="badge">{visibleProjects.length}</span></div>
+        <PresetsToolbar area="projects" filters={FILTERS} sorts={SORTS} placeholder="Buscar projetos..." />
+        {visibleProjects.length ? (
+          <div className={`project-grid ${compact}`}>
+            {visibleProjects.map((project) => {
               const done = project.tasks.filter((t) => t.done).length
               const draft = taskDrafts[project.id] ?? ''
               return (
@@ -53,7 +96,7 @@ export function ProjectsView() {
                   <div className="project-card__head">
                     <div>
                       <strong>{project.name}</strong>
-                      <small className="muted">{done}/{project.tasks.length} tarefas</small>
+                      <small className="muted">{done}/{project.tasks.length} tarefas{project.dueDate ? ` · Prazo: ${project.dueDate}` : ''}</small>
                     </div>
                     <div className="module-row__actions">
                       <select className="mini-select" value={project.status} onChange={(e) => actions.updateProject(project.id, { status: e.target.value as Project['status'] })}>
@@ -80,7 +123,13 @@ export function ProjectsView() {
               )
             })}
           </div>
-        ) : <EmptyState icon={<FolderKanban size={22} />} title="Nenhum projeto ainda" description="Crie um projeto e quebre em tarefas reais." />}
+        ) : (
+          <EmptyState
+            icon={<FolderKanban size={22} />}
+            title={state.projects.length ? 'Nenhum projeto corresponde' : 'Nenhum projeto ainda'}
+            description={state.projects.length ? 'Ajuste os filtros ou a busca para ver seus projetos.' : 'Crie um projeto e quebre em tarefas reais.'}
+          />
+        )}
       </section>
 
       <ConfirmDialog open={!!deleteFor} title={`Excluir “${deleteFor?.name ?? ''}”?`} description="O projeto e suas tarefas serão removidos." confirmLabel="Excluir" onCancel={() => setDeleteFor(null)} onConfirm={() => { if (deleteFor) actions.deleteProject(deleteFor.id); setDeleteFor(null) }} />
