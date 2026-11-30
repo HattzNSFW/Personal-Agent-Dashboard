@@ -12,12 +12,14 @@ A chave vai para o Worker, nunca para o repositório nem para o bundle do Pages.
 
 ## 2. Publicar o Worker (Cloudflare)
 
-O Worker `personal-os-ai` já está publicado na conta Cloudflare logada, em `https://personal-os-ai.kl-santdev.workers.dev`. Falta somente a chave:
+O Worker `personal-agent-dashboard-ai` está publicado na conta Cloudflare logada, em `https://personal-agent-dashboard-ai.kl-santdev.workers.dev`, usando o segredo `GROQ_API_KEY` já cadastrado. Para trocar a chave:
 
 ```powershell
 cd worker
-npx.cmd wrangler secret put OPENAI_API_KEY   # cole a chave no prompt oculto
+npx.cmd wrangler secret put GROQ_API_KEY   # cole a chave no prompt oculto
 ```
+
+Se preferir voltar ao provedor OpenAI do estado inicial, cadastre `OPENAI_API_KEY` e ajuste `AI_MODEL` para `gpt-6-luna`.
 
 Para publicar de novo ou trocar o modelo:
 
@@ -25,15 +27,15 @@ Para publicar de novo ou trocar o modelo:
 npx.cmd wrangler deploy
 ```
 
-O modelo vem de `AI_MODEL` em `wrangler.toml` (padrão `gpt-6-luna`). Recomendado: descomente `ALLOWED_ORIGIN` em `wrangler.toml` com a origem do seu site (ex.: `https://SEU-USUARIO.github.io`) e rode `npx.cmd wrangler deploy` para impedir que outros sites usem seu proxy.
+O modelo vem de `AI_MODEL` em `wrangler.toml` (`openai/gpt-oss-20b` com `GROQ_API_KEY`; `gpt-6-luna` com `OPENAI_API_KEY`). `ALLOWED_ORIGIN` já está configurado com a origem do site para impedir que outros sites usem seu proxy.
 
 ## 3. Apontar o front para o proxy
 
-No GitHub Actions, crie a variável de repositório `VITE_AI_PROXY_URL` com `https://personal-os-ai.kl-santdev.workers.dev/api/chat`. Para build local:
+No GitHub Actions, crie a variável de repositório `VITE_AI_PROXY_URL` com `https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat`. Para build local:
 
 ```powershell
 $env:VITE_BASE_PATH='/<repositorio>/'
-$env:VITE_AI_PROXY_URL='https://personal-os-ai.kl-santdev.workers.dev/api/chat'
+$env:VITE_AI_PROXY_URL='https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat'
 npm run build
 ```
 
@@ -53,4 +55,4 @@ Response:
 { "content": "resposta em texto" }
 ```
 
-O Worker limita tamanho, quantidade de mensagens e tempo de resposta, e devolve apenas mensagens de erro genéricas. Para revogar a chave, apague-a no painel da OpenAI e rode `npx.cmd wrangler secret put OPENAI_API_KEY` com a nova.
+O Worker limita tamanho, quantidade de mensagens e tempo de resposta, e devolve apenas mensagens de erro genéricas. Para revogar a chave, apague-a no provedor (Groq ou OpenAI) e rode `npx.cmd wrangler secret put GROQ_API_KEY` (ou `OPENAI_API_KEY`) com a nova.

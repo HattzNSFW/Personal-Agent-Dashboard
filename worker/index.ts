@@ -1,12 +1,13 @@
 /**
  * Proxy de IA do Personal OS.
  *
- * A chave da API fica apenas nas variáveis deste servidor (OPENAI_API_KEY).
+ * A chave da API fica apenas nas variáveis deste servidor (OPENAI_API_KEY ou GROQ_API_KEY).
  * O navegador envia só as mensagens da conversa e recebe `{ content }`.
  * Nenhuma credencial é devolvida ao cliente.
  */
 interface Env {
-  OPENAI_API_KEY: string
+  OPENAI_API_KEY?: string
+  GROQ_API_KEY?: string
   AI_MODEL?: string
   ALLOWED_ORIGIN?: string
 }
@@ -19,7 +20,9 @@ interface ChatMessage {
 }
 
 const DEFAULT_MODEL = 'gpt-6-luna'
-const UPSTREAM_URL = 'https://api.openai.com/v1/chat/completions'
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
+const OPENAI_UPSTREAM_URL = 'https://api.openai.com/v1/chat/completions'
+const GROQ_UPSTREAM_URL = 'https://api.groq.com/openai/v1/chat/completions'
 const MAX_MESSAGES = 12
 const MAX_CONTENT_CHARS = 8000
 const MAX_TOTAL_CHARS = 24000
@@ -106,16 +109,20 @@ export default {
       return json({ error: 'Mensagem inválida ou grande demais. Tente novamente.' }, 400, headers)
     }
 
-    const apiKey = (env.OPENAI_API_KEY ?? '').trim()
+    const openaiKey = (env.OPENAI_API_KEY ?? '').trim()
+    const groqKey = (env.GROQ_API_KEY ?? '').trim()
+    const apiKey = openaiKey || groqKey
     if (!apiKey) {
       return json({ error: 'A Personal AI ainda não está configurada neste serviço.' }, 503, headers)
     }
-    const model = (env.AI_MODEL ?? DEFAULT_MODEL).trim() || DEFAULT_MODEL
+    const fallbackModel = openaiKey ? DEFAULT_MODEL : DEFAULT_GROQ_MODEL
+    const model = (env.AI_MODEL ?? fallbackModel).trim() || fallbackModel
+    const upstreamUrl = openaiKey ? OPENAI_UPSTREAM_URL : GROQ_UPSTREAM_URL
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
     try {
-      const response = await fetch(UPSTREAM_URL, {
+      const response = await fetch(upstreamUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
