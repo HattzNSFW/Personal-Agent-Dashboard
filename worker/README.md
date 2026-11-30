@@ -55,6 +55,12 @@ npx.cmd wrangler secret put SPOTIFY_COOKIE_SECRET   # valor aleatório longo, 32
 
 Não é necessário criar KV: state e sessão vivem em cookies HttpOnly criptografados.
 
+## Vários usuários
+
+A configuração do serviço é compartilhada, mas as contas não: cada pessoa clica em conectar e autoriza a própria conta do Spotify. A sessão de cada um fica apenas em um cookie HttpOnly criptografado no navegador dessa pessoa; o Worker não guarda tokens nem cria perfis centrais. Duas pessoas usando navegadores diferentes não compartilham conta nem reprodução.
+
+No mesmo navegador, a conexão mais recente é a ativa. Use **Trocar conta** no widget Música para encerrar a sessão atual e autorizar outra conta. Limpar os cookies do site ou usar outro navegador também desconecta.
+
 ## 4. Apontar o front para o proxy
 
 No GitHub Actions, crie a variável de repositório `VITE_AI_PROXY_URL` com `https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat`. Para build local:

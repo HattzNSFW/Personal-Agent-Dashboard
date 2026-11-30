@@ -140,6 +140,18 @@ export function MusicWidget({ sizeClass }: MusicWidgetProps) {
     }
   }
 
+  const switchAccount = async () => {
+    setSpotifyBusy(true)
+    setSpotifyError('')
+    try {
+      await spotifyLogout()
+      window.location.assign(spotifyLoginUrl())
+    } catch (switchError) {
+      setSpotifyError(switchError instanceof Error ? switchError.message : 'Não foi possível trocar de conta.')
+      setSpotifyBusy(false)
+    }
+  }
+
   const goTo = (nextIndex: number) => {
     if (!queue.length) return
     setIndex(((nextIndex % queue.length) + queue.length) % queue.length)
@@ -242,10 +254,14 @@ export function MusicWidget({ sizeClass }: MusicWidgetProps) {
                   {muted ? <Volume2 size={13} /> : <VolumeX size={13} />}
                   {muted ? 'Restaurar som' : 'Silenciar 30s'}
                 </button>
+                <button type="button" disabled={spotifyBusy} onClick={() => { void switchAccount() }}>
+                  Trocar conta
+                </button>
                 <button type="button" onClick={() => { void spotifyLogout(); setSpotify({ configured: true, connected: false }); setPlayer(null) }}>
                   Desconectar
                 </button>
               </div>
+              <small className="spotify-stage__hint">Cada pessoa conecta a própria conta neste navegador; as sessões ficam separadas.</small>
               <small className="spotify-stage__hint">O anúncio não pode ser detectado pela API: toque quando ele começar.</small>
             </div>
           ) : current && playing ? (
