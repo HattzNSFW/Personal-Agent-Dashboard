@@ -46,6 +46,7 @@ interface PlaybackState {
     id: string
   } | null
   device: string | null
+  volume: number | null
 }
 
 const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize'
@@ -65,9 +66,9 @@ const MAX_CODE_CHARS = 512
 const MAX_SEARCH_QUERY = 100
 const MAX_SEARCH_LIMIT = 10
 const LOCAL_DEV_ORIGIN = 'http://127.0.0.1:5173'
-const ACTIONS = new Set(['play', 'pause', 'next', 'previous', 'playUri'])
+const ACTIONS = new Set(['play', 'pause', 'next', 'previous', 'playUri', 'volume'])
 
-const EMPTY_PLAYBACK: PlaybackState = { playing: false, track: null, device: null }
+const EMPTY_PLAYBACK: PlaybackState = { playing: false, track: null, device: null, volume: null }
 
 function clean(value: string | undefined): string {
   return (value ?? '').trim()
@@ -468,8 +469,13 @@ function mapPlayback(payload: unknown): PlaybackState {
         id: text(item.id, 200) ?? '',
       }
     : null
-  const device = isRecord(payload.device) ? text(payload.device.name) : null
-  return { playing: track !== null && payload.is_playing === true, track, device }
+  const rawDevice = isRecord(payload.device) ? payload.device : null
+  const device = rawDevice ? text(rawDevice.name) : null
+  const rawVolume = rawDevice?.volume_percent
+  const volume = typeof rawVolume === 'number' && Number.isFinite(rawVolume)
+    ? Math.min(100, Math.max(0, Math.floor(rawVolume)))
+    : null
+  return { playing: track !== null && payload.is_playing === true, track, device, volume }
 }
 
 function validSpotifyUri(uri: string): boolean {
@@ -592,7 +598,11 @@ async function handlePlayerCommand(request: Request, env: SpotifyEnv, headers: R
 
   const action = body.value.action
   const uri = body.value.uri
+  const volume = body.value.volume
   if (typeof action !== 'string' || !ACTIONS.has(action)) return json({ error: 'invalid_request' }, 400, headers)
+  if (action === 'volume' && (typeof volume !== 'number' || !Number.isInteger(volume) || volume < 0 || volume > 100)) {
+    return json({ error: 'invalid_request' }, 400, headers)
+  }
   if (uri !== undefined && (typeof uri !== 'string' || uri.length > 200)) {
     return json({ error: 'invalid_request' }, 400, headers)
   }
@@ -624,6 +634,10 @@ async function handlePlayerCommand(request: Request, env: SpotifyEnv, headers: R
     case 'previous':
       endpoint = `${API_BASE}/me/player/previous`
       method = 'POST'
+      break
+    case 'volume':
+      endpoint = `${API_BASE}/me/player/volume?volume_percent=${volume as number}`
+      method = 'PUT'
       break
     default: {
       const playUri = uri as string

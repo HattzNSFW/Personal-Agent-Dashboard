@@ -654,6 +654,100 @@
   line-height: 1.45;
 }
 
+/* Escala fixa: mesma altura para controles, cartões e linhas em todos os módulos. */
+.btn--md,
+.area-toolbar__presets-form button {
+  height: var(--size-control);
+  min-height: var(--size-control);
+}
+
+.btn--sm,
+.icon-btn,
+.area-toolbar__filter,
+.area-toolbar__presets > summary,
+.music-player__search button,
+.spotify-stage__actions button {
+  height: var(--size-control-sm);
+  min-height: var(--size-control-sm);
+}
+
+.icon-btn { width: var(--size-control-sm); }
+
+input.input,
+.area-toolbar__presets-form input,
+.area-toolbar__search input,
+.music-player__search input {
+  min-height: var(--size-control-sm);
+}
+
+.widget,
+.widget--sm,
+.widget--md {
+  min-height: var(--size-card);
+}
+
+.widget--wide { min-height: calc(var(--size-card) + var(--space-6)); }
+.widget__icon { width: var(--size-control); height: var(--size-control); }
+
+.music-player__screen,
+.music-player__stage,
+.music-player__stage iframe,
+.music-player__play-overlay,
+.spotify-stage {
+  min-height: var(--size-player-stage);
+}
+
+.music-player__cover { width: var(--size-cover); height: var(--size-cover); }
+
+.module-card { min-height: var(--size-card-compact); }
+.module-view__summary {
+  min-height: var(--size-summary);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.module-row,
+.agenda-entry,
+.routine-row,
+.db-list__item {
+  min-height: var(--size-row);
+  align-items: center;
+}
+
+.is-compact .module-row,
+.is-compact .agenda-entry,
+.is-compact .routine-row,
+.is-compact .db-list__item {
+  min-height: var(--size-row-compact);
+}
+
+.project-card { min-height: 116px; }
+.finance-stat { min-height: 88px; }
+
+.area-toolbar {
+  min-height: 52px;
+  border-radius: var(--apple-radius);
+}
+
+.spotify-stage__actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spotify-stage__actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.spotify-stage__hint {
+  max-width: 34ch;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 @media (max-width: 860px) {
   .area-toolbar {
     top: 4px;

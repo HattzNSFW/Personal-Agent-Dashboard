@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Disc3, ListMusic, Music2, Pause, Play, Plus, Search, SkipBack, SkipForward, Sparkles, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Disc3, ListMusic, Music2, Pause, Play, Plus, Search, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import type { MediaItem } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
 import { useWorkspace } from '../../state/context'
 import { autoplayEmbedUrl, musicServiceLabel, parseMusicUrl, type MusicSource } from '../../lib/player'
 import {
-  spotifyControl, spotifyLoginUrl, spotifyLogout, spotifyNowPlaying, spotifySearch, spotifyStatus,
+  spotifyControl, spotifyLoginUrl, spotifyLogout, spotifyNowPlaying, spotifySearch, spotifySetVolume, spotifyStatus,
   type SpotifyAction, type SpotifyPlayerState, type SpotifySearchItem, type SpotifyStatus,
 } from '../../services/spotifyClient'
 
@@ -32,6 +32,9 @@ export function MusicWidget({ sizeClass }: MusicWidgetProps) {
   const [spotifyError, setSpotifyError] = useState('')
   const [searchDraft, setSearchDraft] = useState('')
   const [searchResults, setSearchResults] = useState<SpotifySearchItem[]>([])
+  const [muted, setMuted] = useState(false)
+  const muteTimer = useRef<number | null>(null)
+  const volumeBeforeMute = useRef<number | null>(null)
 
   const queue = useMemo<QueueEntry[]>(() => state.media
     .filter((item) => item.kind === 'music' && item.url)
@@ -95,6 +98,45 @@ export function MusicWidget({ sizeClass }: MusicWidgetProps) {
       setSearchResults(await spotifySearch(searchDraft))
     } catch (searchError) {
       setSpotifyError(searchError instanceof Error ? searchError.message : 'Não foi possível buscar no Spotify.')
+    }
+  }
+
+  const restoreSound = useCallback(async () => {
+    if (muteTimer.current !== null) {
+      window.clearTimeout(muteTimer.current)
+      muteTimer.current = null
+    }
+    const volume = volumeBeforeMute.current
+    volumeBeforeMute.current = null
+    setMuted(false)
+    if (volume === null) return
+    try {
+      await spotifySetVolume(Math.max(20, volume))
+      await refreshPlayer()
+    } catch {
+      setSpotifyError('Não foi possível restaurar o volume. Ajuste no Spotify.')
+    }
+  }, [refreshPlayer])
+
+  useEffect(() => () => {
+    if (muteTimer.current !== null) window.clearTimeout(muteTimer.current)
+  }, [])
+
+  const muteAds = async () => {
+    setSpotifyError('')
+    try {
+      if (volumeBeforeMute.current === null) {
+        const state = await spotifyNowPlaying()
+        setPlayer(state)
+        volumeBeforeMute.current = state.volume ?? 40
+      }
+      await spotifySetVolume(0)
+      setMuted(true)
+      if (muteTimer.current !== null) window.clearTimeout(muteTimer.current)
+      muteTimer.current = window.setTimeout(() => { void restoreSound() }, 30_000)
+      actions.notify('Som silenciado por 30 segundos. O volume volta automaticamente.')
+    } catch (muteError) {
+      setSpotifyError(muteError instanceof Error ? muteError.message : 'Não foi possível silenciar o Spotify.')
     }
   }
 
@@ -191,10 +233,20 @@ export function MusicWidget({ sizeClass }: MusicWidgetProps) {
               <strong>{track ? 'Tocando agora' : 'Spotify conectado'}</strong>
               <small>{player?.device ? `Dispositivo: ${player.device}` : 'Abra o Spotify em um dispositivo para tocar'}</small>
               <div className="spotify-stage__actions">
+                <button
+                  type="button"
+                  disabled={spotifyBusy}
+                  onClick={() => { void (muted ? restoreSound() : muteAds()) }}
+                  aria-label={muted ? 'Restaurar som' : 'Silenciar por 30 segundos'}
+                >
+                  {muted ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                  {muted ? 'Restaurar som' : 'Silenciar 30s'}
+                </button>
                 <button type="button" onClick={() => { void spotifyLogout(); setSpotify({ configured: true, connected: false }); setPlayer(null) }}>
                   Desconectar
                 </button>
               </div>
+              <small className="spotify-stage__hint">O anúncio não pode ser detectado pela API: toque quando ele começar.</small>
             </div>
           ) : current && playing ? (
             <iframe

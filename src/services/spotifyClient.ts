@@ -26,6 +26,7 @@ export interface SpotifyPlayerState {
   playing: boolean
   track: SpotifyTrack | null
   device: string | null
+  volume: number | null
 }
 
 export interface SpotifySearchItem {
@@ -36,7 +37,7 @@ export interface SpotifySearchItem {
   imageUrl: string | null
 }
 
-export type SpotifyAction = 'play' | 'pause' | 'next' | 'previous' | 'playUri'
+export type SpotifyAction = 'play' | 'pause' | 'next' | 'previous' | 'playUri' | 'volume'
 
 const TIMEOUT_MS = 12000
 
@@ -116,6 +117,9 @@ export async function spotifyNowPlaying(): Promise<SpotifyPlayerState> {
     playing: result.playing === true,
     track: result.track && typeof result.track === 'object' ? result.track as SpotifyTrack : null,
     device: typeof result.device === 'string' ? result.device : null,
+    volume: typeof result.volume === 'number' && Number.isFinite(result.volume)
+      ? Math.min(100, Math.max(0, Math.round(result.volume)))
+      : null,
   }
 }
 
@@ -123,6 +127,15 @@ export async function spotifyControl(action: SpotifyAction, uri?: string): Promi
   await request('api/spotify/player', {
     method: 'POST',
     body: JSON.stringify({ action, uri }),
+  })
+}
+
+/** Ajusta o volume do dispositivo ativo (0 a 100). */
+export async function spotifySetVolume(value: number): Promise<void> {
+  const volume = Math.min(100, Math.max(0, Math.round(value)))
+  await request('api/spotify/player', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'volume', volume }),
   })
 }
 

@@ -94,10 +94,12 @@ Todos os endpoints aceitam CORS com credenciais; todas as respostas são `Cache-
 | `GET` | `/api/spotify/status` | `{ configured: boolean, connected: boolean, premiumHint?: boolean }`. `premiumHint` é apenas uma dica para a UI: controlar a reprodução exige Premium e dispositivo ativo. |
 | `GET` | `/api/spotify/login?origin=<origem permitida>` | `302` para o Spotify (`user-read-currently-playing user-read-playback-state user-modify-playback-state`). O `state` anti-CSRF e a origem ficam em cookie `HttpOnly; Secure; SameSite=Lax` por 10 min. Origem fora da lista → `400 { error: 'invalid_origin' }`. |
 | `GET` | `/api/spotify/callback` | Troca o `code` por tokens, grava cookie de sessão criptografado e redireciona para a origem autorizada com `?spotify=connected`. Falha redireciona com `?spotify=error`, sem detalhes sensíveis. |
-| `GET` | `/api/spotify/me/player` | `{ playing, track: { name, artists, album, imageUrl, durationMs, progressMs, uri, id } | null, device }`. Nada tocando → `{ playing: false, track: null, device: null }`. Sem sessão → `401 { error: 'not_connected' }`. |
-| `POST` | `/api/spotify/player` | Body `{ action: 'play'|'pause'|'next'|'previous'|'playUri', uri? }`. `uri` obrigatório em `playUri` e limitado a `spotify:track:`/`spotify:album:`/`spotify:playlist:` com ID de 22 caracteres. Sucesso → `{ ok: true }`; falhas → `{ error: 'no_active_device'|'unauthorized'|'failed' }`. |
+| `GET` | `/api/spotify/me/player` | `{ playing, track: { name, artists, album, imageUrl, durationMs, progressMs, uri, id } | null, device, volume }`. Nada tocando → `{ playing: false, track: null, device: null, volume: null }`. Sem sessão → `401 { error: 'not_connected' }`. |
+| `POST` | `/api/spotify/player` | Body `{ action: 'play'|'pause'|'next'|'previous'|'playUri'|'volume', uri?, volume? }`. `uri` obrigatório em `playUri` e limitado a `spotify:track:`/`spotify:album:`/`spotify:playlist:` com ID de 22 caracteres; `volume` é inteiro de 0 a 100 em `volume`. Sucesso → `{ ok: true }`; falhas → `{ error: 'no_active_device'|'unauthorized'|'failed' }`. |
 | `POST` | `/api/spotify/logout` | Limpa os cookies e devolve `{ ok: true }`. |
 | `GET` | `/api/spotify/search?q=...&limit=...` | `{ items: [{ name, artists, album, uri, imageUrl }] }`. Busca apenas faixas; `q` até 100 caracteres e `limit` de 1 a 10 (padrão 5). |
+
+A API oficial não informa quando um anúncio começa, então não há como silenciá-lo automaticamente pelo Worker. O widget oferece um botão de silêncio manual por 30 segundos que zera o volume do dispositivo ativo e restaura o valor anterior; como qualquer controle de reprodução, exige Premium e dispositivo ativo.
 
 Exemplo de uso no front:
 

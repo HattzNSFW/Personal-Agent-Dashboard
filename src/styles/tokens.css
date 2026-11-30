@@ -33,6 +33,17 @@
   --topbar-height: 60px;
   --content-max: 960px;
 
+  /* Escala fixa de interface: alturas e raios consistentes, larguras fluidas. */
+  --size-control: 36px;
+  --size-control-sm: 30px;
+  --size-row: 60px;
+  --size-row-compact: 44px;
+  --size-card: 180px;
+  --size-card-compact: 132px;
+  --size-player-stage: 190px;
+  --size-cover: 76px;
+  --size-summary: 92px;
+
   color-scheme: dark;
 }
 
