@@ -78,7 +78,11 @@
 }
 
 .ai-chat__status:hover .ai-status__icon {
-  transform: translateY(-1px) scale(1.02);
+  transform: translateY(-1px) scale(1.04);
+}
+
+.ai-status__icon svg {
+  animation: float-soft 3.6s ease-in-out infinite;
 }
 
 .ai-chat__status strong {
@@ -140,18 +144,34 @@
 }
 
 .ai-chat__thinking {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   width: fit-content;
+  overflow: hidden;
   margin-top: var(--space-3);
   padding: 7px 12px;
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
   color: var(--text-secondary);
   font-size: 11px;
-  animation: ai-fade-up 220ms var(--ease-out);
+  animation: ai-fade-up var(--dur) var(--ease-out);
+}
+
+.ai-chat__thinking::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 22%, transparent), transparent);
+  animation: thinking-sheen 1.8s var(--ease-in-out) infinite;
+}
+
+@keyframes thinking-sheen {
+  from { transform: translateX(-130%); }
+  to { transform: translateX(360%); }
 }
 
 .ai-chat__dots::after {
@@ -192,6 +212,13 @@
   border-radius: 50%;
   background: var(--accent-tint);
   color: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 20%, transparent);
+  animation: intro-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes intro-breathe {
+  0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 18%, transparent); }
+  50% { transform: translateY(-3px) scale(1.03); box-shadow: 0 0 0 10px color-mix(in srgb, var(--accent) 0%, transparent); }
 }
 
 .ai-intro h3 {
@@ -238,7 +265,12 @@
   cursor: pointer;
 }
 
+.ai-intro__tones button {
+  transition: transform var(--dur) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
 .ai-intro__tones button:hover {
+  transform: translateY(-2px);
   border-color: var(--accent);
   background: var(--accent-tint);
 }
@@ -425,6 +457,16 @@
   animation: ai-fade-up 260ms var(--ease-out);
 }
 
+.ai-chat__proposal {
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-spring);
+}
+
+.ai-chat__proposal:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 .ai-chat__proposal strong {
   font-weight: 560;
   line-height: 1.5;
@@ -531,8 +573,9 @@
 }
 
 .ai-chat__form button:hover:not(:disabled) {
-  transform: translateY(-1px);
-  filter: saturate(1.03);
+  transform: translateY(-1px) scale(1.02);
+  filter: saturate(1.06);
+  box-shadow: 0 12px 26px color-mix(in srgb, var(--accent) 34%, transparent);
 }
 
 .ai-chat__form button:active:not(:disabled) {
@@ -591,8 +634,8 @@
 }
 
 @keyframes ai-panel-in {
-  from { opacity: 0; transform: translateX(24px) scale(0.985); }
-  to { opacity: 1; transform: translateX(0) scale(1); }
+  from { opacity: 0; transform: translateX(28px) scale(0.975); filter: blur(4px); }
+  to { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
 }
 
 @keyframes ai-fade-up {
@@ -621,7 +664,12 @@
   .ai-chat__proposal,
   .ai-chat__empty,
   .ai-chat__status-dot.is-on,
-  .ai-chat__dots::after {
+  .ai-chat__dots::after,
+  .ai-status__icon svg,
+  .ai-chat__thinking::before,
+  .ai-intro__mark,
+  .ai-chat__proposal,
+  .ai-chat__form button {
     animation: none !important;
     transition: none !important;
   }

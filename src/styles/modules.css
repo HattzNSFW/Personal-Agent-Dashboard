@@ -90,6 +90,48 @@
 .dot.is-green { background: var(--success); }
 .dot.is-amber { background: var(--warning); }
 
+/* Movimento suave nos módulos */
+.module-view__summary { animation: fade-up var(--dur-slow) var(--ease-soft) both; }
+.module-card { animation: fade-up var(--dur-slow) var(--ease-soft) both; }
+.module-card:nth-child(2) { animation-delay: 60ms; }
+.module-card:nth-child(3) { animation-delay: 120ms; }
+.module-card:nth-child(4) { animation-delay: 180ms; }
+
+.module-row {
+  transition: transform var(--dur) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+.module-row:hover {
+  transform: translateX(2px);
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
+  box-shadow: var(--shadow-1);
+}
+
+.project-card {
+  animation: fade-up var(--dur-slow) var(--ease-soft) both;
+  transition: transform var(--dur) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+.project-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+  box-shadow: var(--shadow-2);
+}
+
+.habit-dot { transition: transform var(--dur) var(--ease-spring), background-color var(--dur-fast) var(--ease-out); }
+.habit-dot.is-on { animation: pop-in var(--dur) var(--ease-spring); }
+.habit-dot:hover { transform: scale(1.18); }
+
+.finance-stat {
+  transition: transform var(--dur) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+.finance-stat:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+  box-shadow: var(--shadow-1);
+}
+
+.status-pill.is-on,
+.status-pill--active { animation: pop-in var(--dur) var(--ease-spring); }
+
 @media (max-width: 900px) {
   .db-layout { grid-template-columns: 1fr; }
 }

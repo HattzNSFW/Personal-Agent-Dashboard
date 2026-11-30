@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { LockKeyhole, Send, Settings2, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
+import { Clock3, LockKeyhole, Send, Settings2, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
 import type {
   AgentTone, Block, ChartKind, ID, Page, Priority,
 } from '../../types/domain'
 import { makeChatMessage, type AgentMessage, type AgentProposal } from '../../lib/agent'
 import {
   AGENT_INTRO, AGENT_TONE_OPTIONS, addRoute, agentTone, agentToneLabel, forgetFact, forgetRoute,
-  parseAgentTone, rememberFact, setAgentIntroSeen, setAgentTone, setWorkWindow,
+  parseAgentTone, rememberFact, setAgentIntroSeen, setAgentTone, setWorkWindow, workWindow,
 } from '../../lib/memory'
 import { isValidDateKey, type AgendaInput } from '../../lib/schedule'
-import type { RoutineInput } from '../../lib/routines'
-import { IconButton } from '../../components/ui/Button'
+import { todayKey, type RoutineInput } from '../../lib/routines'
+import { Button, IconButton } from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/Modal'
 import { Markdown } from '../../components/ui/Markdown'
 import { askConversation, conversationStatus, type AIStatus } from '../../services/aiClient'
@@ -44,7 +44,9 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
   const [status, setStatus] = useState<AIStatus>({ available: false, reason: 'Verificando a IA…' })
   const [input, setInput] = useState('')
   const [clearChatOpen, setClearChatOpen] = useState(false)
+  const [forgetTarget, setForgetTarget] = useState<{ kind: 'fact' | 'route'; id: string; label: string } | null>(null)
   const [sending, setSending] = useState(false)
+  const [windowDraft, setWindowDraft] = useState(() => workWindow(state.agentMemory))
   const chatEndRef = useRef<HTMLDivElement>(null)
   const busyRef = useRef(false)
 
@@ -61,6 +63,12 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
   useEffect(() => {
     setIntroStep(state.agentMemory.introSeen ? 'done' : 'idle')
   }, [state.agentMemory.introSeen])
+
+  const { start: savedStart, end: savedEnd } = workWindow(state.agentMemory)
+
+  useEffect(() => {
+    setWindowDraft({ start: savedStart, end: savedEnd })
+  }, [savedStart, savedEnd])
 
   useEffect(() => {
     if (!open) return
@@ -94,6 +102,12 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
         agenda: state.agenda,
         memory: state.agentMemory,
         now: new Date(),
+        goals: state.goals,
+        habits: state.habits,
+        projects: state.projects,
+        databases: state.databases,
+        finance: state.finance,
+        media: state.media,
       }
       : undefined
 
@@ -266,6 +280,77 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
         const next = setAgentTone(memory, tone)
         actions.setAgentMemory(next)
         return { applied: true, memory: next }
+      }
+      case 'create-goal': {
+        const title = String(payload.title ?? '').trim()
+        if (!title) return { applied: false, memory }
+        const targetDate = String(payload.targetDate ?? '')
+        actions.createGoal({
+          title,
+          description: typeof payload.description === 'string' ? payload.description : undefined,
+          targetDate: isValidDateKey(targetDate) ? targetDate : null,
+        })
+        return { applied: true, memory }
+      }
+      case 'create-habit': {
+        const input = payload.input as { name?: string; cadence?: string; targetPerWeek?: number } | undefined
+        const name = input?.name?.trim()
+        if (!name) return { applied: false, memory }
+        const cadence = input?.cadence === 'weekly' ? 'weekly' : 'daily'
+        const targetPerWeek = typeof input?.targetPerWeek === 'number' && Number.isFinite(input.targetPerWeek)
+          ? Math.min(7, Math.max(1, Math.round(input.targetPerWeek)))
+          : cadence === 'daily' ? 7 : 3
+        actions.createHabit({ name, cadence, targetPerWeek })
+        return { applied: true, memory }
+      }
+      case 'create-project': {
+        const input = payload.input as { name?: string; description?: string; dueDate?: string } | undefined
+        const name = input?.name?.trim()
+        if (!name) return { applied: false, memory }
+        const dueDate = String(input?.dueDate ?? '')
+        actions.createProject({
+          name,
+          description: typeof input?.description === 'string' ? input.description : undefined,
+          dueDate: isValidDateKey(dueDate) ? dueDate : null,
+        })
+        return { applied: true, memory }
+      }
+      case 'add-finance-transaction': {
+        const input = payload.input as {
+          kind?: string; amountCents?: number; category?: string; note?: string; date?: string
+        } | undefined
+        const kind = input?.kind === 'income' || input?.kind === 'expense' ? input.kind : null
+        const amountCents = Number(input?.amountCents)
+        const category = input?.category?.trim()
+        if (!kind || !category || !Number.isFinite(amountCents) || amountCents <= 0) return { applied: false, memory }
+        const date = String(input?.date ?? '')
+        actions.addFinanceTransaction({
+          kind,
+          amountCents: Math.round(amountCents),
+          category,
+          note: typeof input?.note === 'string' ? input.note : undefined,
+          date: isValidDateKey(date) ? date : todayKey(),
+        })
+        return { applied: true, memory }
+      }
+      case 'create-media-item': {
+        const input = payload.input as {
+          title?: string; kind?: string; url?: string; status?: string; notes?: string
+        } | undefined
+        const title = input?.title?.trim()
+        const kind = input?.kind
+        if (!title || !kind || !['music', 'video', 'podcast', 'book', 'article', 'other'].includes(kind)) {
+          return { applied: false, memory }
+        }
+        const status = input?.status === 'doing' || input?.status === 'done' ? input.status : 'planned'
+        actions.createMediaItem({
+          title,
+          kind: kind as 'music' | 'video' | 'podcast' | 'book' | 'article' | 'other',
+          status,
+          url: typeof input?.url === 'string' ? input.url : undefined,
+          notes: typeof input?.notes === 'string' ? input.notes : undefined,
+        })
+        return { applied: true, memory }
       }
       default: {
         actions.notify('Esta proposta precisa ser aplicada na própria página.')
@@ -468,15 +553,36 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
                   {state.agentMemory.facts.map((fact) => (
                     <div className="ai-suggestion" key={fact.id}>
                       <div><strong>{fact.text}</strong><small>Lembrete</small></div>
+                      <div className="ai-suggestion__actions">
+                        <button
+                          type="button"
+                          className="ai-suggestion__danger"
+                          aria-label={`Esquecer: ${fact.text}`}
+                          onClick={() => setForgetTarget({ kind: 'fact', id: fact.id, label: fact.text })}
+                        >
+                          <Trash2 size={13} /> Esquecer
+                        </button>
+                      </div>
                     </div>
                   ))}
                   {state.agentMemory.routes.map((route) => {
                     const page = pageMap.get(route.pageId)
+                    const label = `${route.keywords.join(', ')} → ${page ? page.title : 'espaço removido'}`
                     return (
                       <div className="ai-suggestion" key={route.id}>
                         <div>
-                          <strong>{route.keywords.join(', ')} → {page ? page.title : 'espaço removido'}</strong>
+                          <strong>{label}</strong>
                           <small>Onde vai cada coisa</small>
+                        </div>
+                        <div className="ai-suggestion__actions">
+                          <button
+                            type="button"
+                            className="ai-suggestion__danger"
+                            aria-label={`Esquecer: ${label}`}
+                            onClick={() => setForgetTarget({ kind: 'route', id: route.id, label })}
+                          >
+                            <Trash2 size={13} /> Esquecer
+                          </button>
                         </div>
                       </div>
                     )
@@ -485,6 +591,44 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
               ) : (
                 <p className="ai-panel__note">Nada guardado ainda. Diga “lembre que …” ou “relatórios vão em Trabalho”.</p>
               )}
+            </section>
+
+            <section className="ai-panel__section ai-work-window">
+              <h3><Clock3 size={15} /> Janela de trabalho</h3>
+              <p>Horários que a Personal AI considera disponíveis ao sugerir compromissos.</p>
+              <div className="ai-work-window__fields">
+                <label>
+                  Início
+                  <input
+                    type="time"
+                    value={windowDraft.start}
+                    onChange={(event) => setWindowDraft((current) => ({ ...current, start: event.target.value }))}
+                  />
+                </label>
+                <label>
+                  Fim
+                  <input
+                    type="time"
+                    value={windowDraft.end}
+                    onChange={(event) => setWindowDraft((current) => ({ ...current, end: event.target.value }))}
+                  />
+                </label>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    const next = setWorkWindow(state.agentMemory, windowDraft.start, windowDraft.end)
+                    if (next === state.agentMemory) {
+                      actions.notify('Informe horários válidos, com o fim depois do início.')
+                      return
+                    }
+                    actions.setAgentMemory(next)
+                    actions.notify('Janela de trabalho atualizada.')
+                  }}
+                >
+                  Salvar horários
+                </Button>
+              </div>
             </section>
 
             <section className="ai-panel__section">
@@ -544,6 +688,25 @@ export function AIPanel({ open, onClose, onOpenSettings }: AIPanelProps) {
         setIntroStep(state.agentMemory.introSeen ? 'done' : 'idle')
         setClearChatOpen(false)
         actions.notify('Conversa limpa.')
+      }}
+    />
+    <ConfirmDialog
+      open={Boolean(forgetTarget)}
+      title="Esquecer este item?"
+      description={`A Personal AI vai esquecer “${forgetTarget?.label ?? ''}”. Esta remoção não pode ser desfeita.`}
+      confirmLabel="Esquecer"
+      onCancel={() => setForgetTarget(null)}
+      onConfirm={() => {
+        if (forgetTarget) {
+          const next = forgetTarget.kind === 'fact'
+            ? forgetFact(state.agentMemory, forgetTarget.id)
+            : forgetRoute(state.agentMemory, forgetTarget.id)
+          if (next !== state.agentMemory) {
+            actions.setAgentMemory(next)
+            actions.notify('Item removido da memória.')
+          }
+        }
+        setForgetTarget(null)
       }}
     />
     </>,

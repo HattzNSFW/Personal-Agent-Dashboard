@@ -36,9 +36,11 @@ Definidos por `[data-theme='...']` em `src/styles/tokens.css`.
 `--radius-xs/sm/md/lg/xl/pill`.
 
 ### Motion
-- Durações: `--dur-fast`, `--dur`, `--dur-slow`.
-- Easing: `--ease-out`, `--ease-in-out`.
-- Animações devem degradar com `@media (prefers-reduced-motion: reduce)`.
+- Durações: `--dur-fast`, `--dur`, `--dur-slow`, `--dur-slower`.
+- Easing: `--ease-out`, `--ease-in-out`, `--ease-soft`, `--ease-spring`.
+- Keyframes compartilhadas em `global.css`: `view-fade-in`, `fade-up`, `pop-in`, `sheen`, `float-soft`.
+- Entradas de views, sidebar, widgets, cards e painel da IA usam transições curtas com leve deslocamento/blur; hover usa elevação sutil e molas controladas.
+- Animações devem degradar com `@media (prefers-reduced-motion: reduce)` (override global em `global.css`).
 
 ## 3. Componentes base
 - **Botões**: `.button` variantes primary/secondary/ghost/danger em `ui.css`.

@@ -1,5 +1,6 @@
 import type {
-  AgendaEntry, AgentMemory, AgentMessage, AgentProposal, Block, Page, RoutinesData,
+  AgendaEntry, AgentMemory, AgentMessage, AgentProposal, Block, DatabaseDef, FinanceData, Goal, Habit,
+  MediaItem, Page, Project, RoutinesData,
 } from '../types/domain'
 import { createId } from './id'
 
@@ -16,6 +17,12 @@ export interface AgentContext {
   agenda?: AgendaEntry[]
   memory?: AgentMemory
   now?: Date
+  goals?: Goal[]
+  habits?: Habit[]
+  projects?: Project[]
+  databases?: DatabaseDef[]
+  finance?: FinanceData
+  media?: MediaItem[]
 }
 
 export interface AgentReply {

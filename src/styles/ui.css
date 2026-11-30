@@ -8,11 +8,15 @@
   font-weight: 550;
   white-space: nowrap;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast),
-    transform var(--dur-fast) var(--ease-out), color var(--dur-fast);
+    transform var(--dur) var(--ease-spring), color var(--dur-fast), box-shadow var(--dur) var(--ease-out);
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 
 .btn:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -37,13 +41,30 @@
 }
 
 .btn--primary {
+  position: relative;
+  overflow: hidden;
   background: var(--accent);
   color: var(--accent-contrast);
   box-shadow: var(--shadow-1);
 }
 
+.btn--primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  pointer-events: none;
+  transform: translateX(-120%);
+}
+
 .btn--primary:hover:not(:disabled) {
   background: var(--accent-hover);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.btn--primary:hover:not(:disabled)::after {
+  animation: sheen 680ms var(--ease-out);
 }
 
 .btn--secondary {
@@ -88,13 +109,21 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-tertiary);
-  transition: background-color var(--dur-fast), color var(--dur-fast);
+  transition: background-color var(--dur-fast), color var(--dur-fast), transform var(--dur) var(--ease-spring);
 }
 
 .icon-btn:hover,
 .icon-btn.is-active {
   background: var(--surface-hover);
   color: var(--text);
+}
+
+.icon-btn:hover:not(:disabled) svg {
+  transform: scale(1.1) rotate(-4deg);
+}
+
+.icon-btn svg {
+  transition: transform var(--dur) var(--ease-spring);
 }
 
 .icon-btn:disabled {
@@ -124,7 +153,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-3);
-  animation: modal-in var(--dur-slow) var(--ease-out);
+  animation: modal-in var(--dur-slow) var(--ease-spring) both;
 }
 
 .modal--sm { max-width: 420px; }
@@ -192,7 +221,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   outline: none;
-  transition: border-color var(--dur-fast), background-color var(--dur-fast);
+  transition: border-color var(--dur-fast), background-color var(--dur-fast), box-shadow var(--dur) var(--ease-out);
 }
 
 .input::placeholder {
@@ -202,6 +231,7 @@
 .input:focus {
   border-color: var(--accent);
   background: var(--surface);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .textarea {
@@ -260,7 +290,7 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: var(--shadow-1);
-  transition: transform var(--dur) var(--ease-out);
+  transition: transform var(--dur) var(--ease-spring);
 }
 
 .switch.is-on .switch__thumb {
@@ -331,6 +361,7 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-1);
+  animation: pop-in var(--dur) var(--ease-spring);
 }
 
 .empty-state {
@@ -358,6 +389,12 @@
   border-radius: var(--radius-md);
   background: var(--accent-tint);
   color: var(--accent);
+  animation: float-soft 4s ease-in-out infinite;
+}
+
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
 
 .empty-state strong {
@@ -395,7 +432,12 @@
   backdrop-filter: var(--blur-panel);
   box-shadow: var(--shadow-2);
   font-size: 13px;
-  animation: toast-in var(--dur-slow) var(--ease-out);
+  animation: toast-in var(--dur-slow) var(--ease-spring) both;
+}
+
+.toast:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-3);
 }
 
 .toast svg {
@@ -414,6 +456,6 @@
 }
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translate(18px, 10px) scale(0.97); }
+  to { opacity: 1; transform: translate(0, 0) scale(1); }
 }

@@ -21,6 +21,12 @@
   backdrop-filter: var(--blur-panel);
   overflow: hidden auto;
   transition: padding 280ms var(--ease-out), background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
+  animation: sidebar-in var(--dur-slow) var(--ease-soft) both;
+}
+
+@keyframes sidebar-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 .sidebar--collapsed {
@@ -101,6 +107,7 @@ kbd {
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -113,18 +120,38 @@ kbd {
   color: var(--text-secondary);
   font-size: 13px;
   text-align: left;
-  transition: background-color var(--dur-fast), color var(--dur-fast);
+  transition: background-color var(--dur-fast), color var(--dur-fast), transform var(--dur) var(--ease-spring);
+}
+
+.nav-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleY(0.3);
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-spring);
 }
 
 .nav-item:hover {
   background: var(--surface-hover);
   color: var(--text);
+  transform: translateX(2px);
 }
 
 .nav-item.is-active {
   background: var(--accent-tint);
   color: var(--text);
   font-weight: 550;
+}
+
+.nav-item.is-active::before {
+  opacity: 1;
+  transform: scaleY(1);
 }
 
 .nav-item.is-active svg {
@@ -189,6 +216,10 @@ kbd {
   color: var(--text);
 }
 
+.simple-row:hover {
+  transform: translateX(2px);
+}
+
 .sidebar__hint {
   margin: var(--space-1) var(--space-2);
   color: var(--text-tertiary);
@@ -238,6 +269,16 @@ kbd {
   border: 0;
   background: transparent;
   color: var(--text-tertiary);
+  transition: color var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-spring);
+}
+
+.nav-row__twisty:hover {
+  color: var(--text);
+  transform: scale(1.12);
+}
+
+.nav-row__twisty svg {
+  animation: pop-in var(--dur) var(--ease-spring);
 }
 
 .nav-row__twisty.is-empty {

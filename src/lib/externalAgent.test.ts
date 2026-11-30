@@ -66,6 +66,25 @@ describe('parseExternalReply', () => {
     expect(result.message).toContain('```json')
     expect(result.proposals).toHaveLength(0)
   })
+
+  it('aceita ações seguras dos novos módulos', () => {
+    const result = parseExternalReply([
+      '```json',
+      JSON.stringify([
+        { kind: 'create-goal', payload: { title: 'Correr 10 km', targetDate: '2026-12-31' } },
+        { kind: 'create-habit', payload: { name: 'Ler 20 minutos', cadence: 'weekly', targetPerWeek: 4 } },
+        { kind: 'add-finance-transaction', payload: { kind: 'expense', amountCents: 2500, category: 'Comida', date: '2026-11-29' } },
+      ]),
+      '```',
+    ].join('\n'))
+
+    expect(result.proposals.map((proposal) => proposal.kind)).toEqual([
+      'create-goal', 'create-habit', 'add-finance-transaction',
+    ])
+    expect(result.proposals[0]).toMatchObject({ description: 'Criar objetivo', requiresApproval: false })
+    expect(result.proposals[1].payload).toEqual({ input: { name: 'Ler 20 minutos', cadence: 'weekly', targetPerWeek: 4 } })
+    expect(result.proposals[2].payload).toMatchObject({ input: { amountCents: 2500, category: 'Comida' } })
+  })
 })
 
 describe('buildExternalMessages', () => {
@@ -125,6 +144,32 @@ describe('buildExternalMessages', () => {
     expect(system).toContain('nunca por ID')
     expect(system).toContain('[id=agenda_1] "Dentista" em 2026-11-30 das 14:00 às 15:00')
     expect(system).toContain('página: Trabalho')
+  })
+
+  it('resume objetivos, hábitos, projetos, bases, finanças e mídia', () => {
+    const messages = buildExternalMessages({
+      prompt: 'Como estou indo?',
+      context: {
+        pages: [],
+        blocks: [],
+        routines: { tasks: [], history: {} },
+        suggestionCount: 0,
+        goals: [{ id: 'goal_1', title: 'Correr 10 km', description: '', status: 'active', targetDate: null, progress: 40, createdAt: 0, updatedAt: 0 }],
+        habits: [{ id: 'habit_1', name: 'Ler', cadence: 'weekly', targetPerWeek: 3, checkins: {}, archived: false, createdAt: 0, updatedAt: 0 }],
+        projects: [{ id: 'proj_1', name: 'Site', description: '', status: 'active', dueDate: null, tasks: [{ id: 'task_1', text: 'Publicar', done: false }], createdAt: 0, updatedAt: 0 }],
+        databases: [{ id: 'db_1', name: 'Livros', description: '', columns: [], rows: [], createdAt: 0, updatedAt: 0 }],
+        finance: { transactions: [{ id: 'fin_1', kind: 'expense', amountCents: 2500, category: 'Comida', note: '', date: '2026-11-29', createdAt: 0 }] },
+        media: [{ id: 'media_1', title: 'Podcast X', kind: 'podcast', url: '', status: 'doing', notes: '', createdAt: 0, updatedAt: 0 }],
+      },
+    })
+
+    const system = messages[0].content
+    expect(system).toContain('"Correr 10 km" (active, 40%)')
+    expect(system).toContain('"Ler" (weekly, meta 3/semana)')
+    expect(system).toContain('1 tarefa(s) aberta(s)')
+    expect(system).toContain('"Livros" (0 colunas, 0 linhas)')
+    expect(system).toContain('saídas R$ 25.00')
+    expect(system).toContain('"Podcast X" (podcast, doing)')
   })
 
   it('funciona sem contexto do espaço', () => {

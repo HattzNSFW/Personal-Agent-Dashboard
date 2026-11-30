@@ -160,15 +160,23 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition: transform var(--dur) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
 .agenda-slots button:hover {
+  transform: translateY(-2px);
   border-color: var(--accent);
+  background: var(--accent-tint);
   color: var(--accent);
+}
+
+.agenda-slots button:active {
+  transform: scale(0.96);
 }
 
 .agenda-section {
   margin-top: var(--space-6);
+  animation: fade-up var(--dur-slow) var(--ease-soft) both;
 }
 
 .agenda-section__head {

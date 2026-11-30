@@ -202,6 +202,11 @@ export type AgentProposalKind =
   | 'forget-route'
   | 'set-work-window'
   | 'set-tone'
+  | 'create-goal'
+  | 'create-habit'
+  | 'create-project'
+  | 'add-finance-transaction'
+  | 'create-media-item'
 
 export interface AgentProposal {
   id: ID

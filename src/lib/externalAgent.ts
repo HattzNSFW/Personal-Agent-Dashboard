@@ -10,13 +10,18 @@ const PROPOSAL_KINDS: AgentProposalKind[] = [
   'create-page', 'create-task', 'create-routine', 'set-priority', 'complete-task',
   'update-chart', 'create-block', 'create-agenda-entry', 'delete-agenda-entry',
   'remember-fact', 'add-route', 'forget-fact', 'forget-route', 'set-work-window',
-  'set-tone',
+  'set-tone', 'create-goal', 'create-habit', 'create-project', 'add-finance-transaction',
+  'create-media-item',
 ]
 
 const BLOCK_TYPES = new Set<Block['type']>([
   'paragraph', 'heading', 'subheading', 'bulleted', 'numbered', 'todo', 'divider',
   'callout', 'image', 'file', 'link', 'table', 'quote', 'code', 'chart', 'calendar',
 ])
+const HABIT_CADENCES = new Set(['daily', 'weekly'])
+const FINANCE_KINDS = new Set(['income', 'expense'])
+const MEDIA_KINDS = new Set(['music', 'video', 'podcast', 'book', 'article', 'other'])
+const MEDIA_STATUSES = new Set(['planned', 'doing', 'done'])
 
 const DESCRIPTIONS: Record<AgentProposalKind, string> = {
   'create-page': 'Criar página',
@@ -35,6 +40,11 @@ const DESCRIPTIONS: Record<AgentProposalKind, string> = {
   'forget-route': 'Esquecer destino',
   'set-work-window': 'Ajustar horários livres',
   'set-tone': 'Mudar estilo de conversa',
+  'create-goal': 'Criar objetivo',
+  'create-habit': 'Criar hábito',
+  'create-project': 'Criar projeto',
+  'add-finance-transaction': 'Registrar movimentação',
+  'create-media-item': 'Adicionar à mídia',
 }
 
 const CONFIRMATION_KINDS = new Set<AgentProposalKind>([
@@ -59,6 +69,11 @@ function text(value: unknown, max = 500): string | null {
 
 function time(value: unknown): string | null {
   return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null
+}
+
+function dateKey(value: unknown): string | null {
+  const raw = text(value, 10)
+  return raw && isValidDateKey(raw) ? raw : null
 }
 
 function priority(value: unknown): 1 | 2 | 3 {
@@ -162,6 +177,71 @@ function payloadFor(kind: AgentProposalKind, raw: unknown): Record<string, unkno
       const normalized = tone ? parseAgentTone(tone) : null
       return normalized ? { tone: normalized } : null
     }
+    case 'create-goal': {
+      const title = text(raw.title, 200)
+      if (!title) return null
+      return {
+        title,
+        ...(text(raw.description, 1000) ? { description: text(raw.description, 1000) } : {}),
+        ...(dateKey(raw.targetDate) ? { targetDate: dateKey(raw.targetDate) } : {}),
+      }
+    }
+    case 'create-habit': {
+      const input = isRecord(raw.input) ? raw.input : raw
+      const name = text(input.name, 200)
+      if (!name) return null
+      const cadence = HABIT_CADENCES.has(String(input.cadence)) ? String(input.cadence) : 'daily'
+      const targetPerWeek = typeof input.targetPerWeek === 'number' && Number.isFinite(input.targetPerWeek)
+        ? Math.min(7, Math.max(1, Math.round(input.targetPerWeek)))
+        : cadence === 'daily' ? 7 : 3
+      return { input: { name, cadence, targetPerWeek } }
+    }
+    case 'create-project': {
+      const input = isRecord(raw.input) ? raw.input : raw
+      const name = text(input.name, 200)
+      if (!name) return null
+      return {
+        input: {
+          name,
+          ...(text(input.description, 2000) ? { description: text(input.description, 2000) } : {}),
+          ...(dateKey(input.dueDate) ? { dueDate: dateKey(input.dueDate) } : {}),
+        },
+      }
+    }
+    case 'add-finance-transaction': {
+      const input = isRecord(raw.input) ? raw.input : raw
+      const kind = String(input.kind)
+      const category = text(input.category, 120)
+      const amount = typeof input.amountCents === 'number' && Number.isFinite(input.amountCents)
+        ? Math.round(input.amountCents)
+        : 0
+      const entryDate = dateKey(input.date) ?? new Date().toISOString().slice(0, 10)
+      if (!FINANCE_KINDS.has(kind) || !category || amount <= 0 || amount > 100_000_000) return null
+      return {
+        input: {
+          kind,
+          amountCents: amount,
+          category,
+          date: entryDate,
+          ...(text(input.note, 1000) ? { note: text(input.note, 1000) } : {}),
+        },
+      }
+    }
+    case 'create-media-item': {
+      const input = isRecord(raw.input) ? raw.input : raw
+      const title = text(input.title, 200)
+      const kind = String(input.kind ?? 'other')
+      if (!title || !MEDIA_KINDS.has(kind)) return null
+      return {
+        input: {
+          title,
+          kind,
+          status: MEDIA_STATUSES.has(String(input.status)) ? String(input.status) : 'planned',
+          ...(text(input.url, 2000) ? { url: text(input.url, 2000) } : {}),
+          ...(text(input.notes, 2000) ? { notes: text(input.notes, 2000) } : {}),
+        },
+      }
+    }
     default:
       return null
   }
@@ -242,6 +322,34 @@ function summarizeContext(request: AIRequest): string {
     })
   lines.push(`Agenda: ${agenda.join('; ') || 'vazia'}.`)
 
+  const goals = (context.goals ?? []).slice(0, 25)
+    .map((goal) => `[id=${goal.id}] "${goal.title}" (${goal.status}, ${goal.progress}%)`)
+  lines.push(`Objetivos: ${goals.join('; ') || 'nenhum'}.`)
+
+  const habits = (context.habits ?? []).filter((habit) => !habit.archived).slice(0, 25)
+    .map((habit) => `[id=${habit.id}] "${habit.name}" (${habit.cadence}, meta ${habit.targetPerWeek}/semana)`)
+  lines.push(`Hábitos: ${habits.join('; ') || 'nenhum'}.`)
+
+  const projects = (context.projects ?? []).slice(0, 25)
+    .map((project) => {
+      const openTasks = project.tasks.filter((task) => !task.done).length
+      return `[id=${project.id}] "${project.name}" (${project.status}, ${openTasks} tarefa(s) aberta(s))`
+    })
+  lines.push(`Projetos: ${projects.join('; ') || 'nenhum'}.`)
+
+  const databases = (context.databases ?? []).slice(0, 20)
+    .map((database) => `[id=${database.id}] "${database.name}" (${database.columns.length} colunas, ${database.rows.length} linhas)`)
+  lines.push(`Bases de dados: ${databases.join('; ') || 'nenhuma'}.`)
+
+  const transactions = context.finance?.transactions ?? []
+  const income = transactions.filter((item) => item.kind === 'income').reduce((sum, item) => sum + item.amountCents, 0)
+  const expense = transactions.filter((item) => item.kind === 'expense').reduce((sum, item) => sum + item.amountCents, 0)
+  lines.push(`Finanças: ${transactions.length} lançamento(s); entradas R$ ${(income / 100).toFixed(2)}; saídas R$ ${(expense / 100).toFixed(2)}.`)
+
+  const media = (context.media ?? []).slice(0, 25)
+    .map((item) => `[id=${item.id}] "${item.title}" (${item.kind}, ${item.status})`)
+  lines.push(`Mídia: ${media.join('; ') || 'nenhuma'}.`)
+
   lines.push(`Lembretes: ${memory.facts.slice(0, 10).map((fact) => fact.text).join('; ') || 'nenhum'}.`)
   lines.push(`Destinos: ${memory.routes.slice(0, 10)
     .map((route) => `${route.keywords.join('/')}→${pageName(route.pageId)}`).join('; ') || 'nenhum'}.`)
@@ -265,7 +373,8 @@ export function buildExternalMessages(request: AIRequest): ModelMessage[] {
   const system = [
     'Você é a Personal AI, assistente pessoal do Personal OS. Use sempre esse nome ao responder: se perguntarem quem você é, diga exatamente que é a Personal AI, assistente do Personal OS. Fale em português do Brasil, de forma natural, sem citar provedores, modelos, chaves ou endereços e sem adotar qualquer outro nome de assistente.',
     `Modo de fala obrigatório: ${tone}. Amigável = acolhedor e leve; Direto = curto e sem rodeios; Detalhista = explica contexto e motivo. Se o usuário pedir para mudar o estilo, responda no novo estilo a partir daí.`,
-    'Aja de forma natural, clara e útil. Você não altera o workspace diretamente pelo texto: mudanças reais acontecem por propostas no formato JSON. Para ações seguras (criar página/tarefa/rotina/bloco, agendar, concluir tarefa, definir prioridade, ajustar gráfico, lembrar, definir destino, ajustar horários, mudar tom), inclua a proposta e fale de forma natural; o app aplica essas ações automaticamente.',
+    'Aja de forma natural, clara e útil. Você não altera o workspace diretamente pelo texto: mudanças reais acontecem por propostas no formato JSON. Para ações seguras (criar página/tarefa/rotina/bloco/objetivo/hábito/projeto, registrar finanças, adicionar mídia, agendar, concluir tarefa, definir prioridade, ajustar gráfico, lembrar, definir destino, ajustar horários, mudar tom), inclua a proposta e fale de forma natural; o app aplica essas ações automaticamente.',
+    'Você também pode responder sobre objetivos, hábitos, projetos, bases de dados, finanças e mídia usando os dados do espaço. Se o pedido for ambíguo, pergunte pelo nome, título ou valor — nunca por ID.',
     `Quando houver mudança no workspace, inclua no máximo 3 propostas, cada uma em um bloco de código json separado, com {"kind", "description", "payload"}. Kinds permitidos: ${schemas}. Não force o prefixo "Proponho..."; escreva naturalmente.`,
     'Para ações destrutivas (cancelar compromisso da agenda, esquecer lembrete, esquecer destino) ou quando houver ambiguidade, não aplique como certeza: explique claramente o que será afetado e peça confirmação. Nessas propostas destrutivas, seja específico (ex.: "compromisso Dentista em 30/11 14:00-15:00").',
     'Nunca peça ou mencione IDs ao usuário. IDs existem apenas internamente no contexto para você montar payloads corretos. Ao falar com o usuário, use nomes de páginas, títulos de tarefas, nomes de rotinas e, para agenda, título + data + horário.',
