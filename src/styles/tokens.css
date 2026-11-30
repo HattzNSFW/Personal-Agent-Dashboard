@@ -33,16 +33,18 @@
   --topbar-height: 60px;
   --content-max: 960px;
 
-  /* Escala fixa de interface: alturas e raios consistentes, larguras fluidas. */
-  --size-control: 36px;
-  --size-control-sm: 30px;
-  --size-row: 60px;
-  --size-row-compact: 44px;
-  --size-card: 180px;
-  --size-card-compact: 132px;
-  --size-player-stage: 190px;
-  --size-cover: 76px;
-  --size-summary: 92px;
+  /* Ritmo fixo: alturas estáveis, larguras fluidas e respiro uniforme. */
+  --grid-row: 80px;
+  --grid-gap: 16px;
+  --size-control: 38px;
+  --size-control-sm: 32px;
+  --size-row: 72px;
+  --size-row-compact: 52px;
+  --size-card: 200px;
+  --size-card-compact: 150px;
+  --size-player-stage: 200px;
+  --size-cover: 84px;
+  --size-summary: 104px;
 
   color-scheme: dark;
 }

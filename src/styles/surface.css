@@ -6,7 +6,7 @@
 :root {
   --apple-ease: cubic-bezier(0.32, 0.72, 0, 1);
   --apple-spring: cubic-bezier(0.2, 0.9, 0.24, 1.15);
-  --apple-radius: 20px;
+  --apple-radius: 24px;
   --apple-blur: blur(22px) saturate(165%);
   --apple-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --apple-shadow: 0 18px 48px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.16);
@@ -654,7 +654,67 @@
   line-height: 1.45;
 }
 
-/* Escala fixa: mesma altura para controles, cartões e linhas em todos os módulos. */
+/* Grelha fixa tipo "bento": alturas por linha, larguras fluidas, cantos orgânicos. */
+.widget-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: var(--grid-row);
+  gap: var(--grid-gap);
+}
+
+.widget-shell {
+  min-width: 0;
+  min-height: 0;
+}
+
+.widget-shell.widget--sm { grid-row: span 2; }
+.widget-shell.widget--md { grid-row: span 3; }
+.widget-shell.widget--wide { grid-column: span 2; grid-row: span 3; }
+.widget-shell.widget--wide.widget-shell--music { grid-row: span 4; }
+.widget-shell.widget--md.widget-shell--calendar,
+.widget-shell.widget--md.widget-shell--activity-chart,
+.widget-shell.widget--md.widget-shell--spaces-chart { grid-row: span 4; }
+
+.widget-grid > .widget-shell > .widget {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: var(--space-5);
+}
+
+.widget-grid > .widget-shell > .widget > .widget__head {
+  flex: 0 0 auto;
+  min-height: var(--size-control);
+  margin-bottom: var(--space-3);
+}
+
+.widget-grid > .widget-shell > .widget > .widget__head h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-grid > .widget-shell > .widget > ul,
+.widget-grid > .widget-shell > .widget > .chart-auto,
+.widget-grid > .widget-shell > .widget > .mini-calendar,
+.widget-grid > .widget-shell > .widget > .progress-body,
+.widget-grid > .widget-shell > .widget > .quick-grid,
+.widget-grid > .widget-shell > .widget > .music-player {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.widget-grid > .widget-shell > .widget > .widget__note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.widget__icon { width: var(--size-control); height: var(--size-control); border-radius: 12px; }
+
 .btn--md,
 .area-toolbar__presets-form button {
   height: var(--size-control);
@@ -680,14 +740,68 @@ input.input,
   min-height: var(--size-control-sm);
 }
 
-.widget,
-.widget--sm,
-.widget--md {
-  min-height: var(--size-card);
+.area-toolbar {
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 24px;
 }
 
-.widget--wide { min-height: calc(var(--size-card) + var(--space-6)); }
-.widget__icon { width: var(--size-control); height: var(--size-control); }
+.module-card {
+  min-height: var(--size-card-compact);
+  padding: var(--space-5);
+  border-radius: 24px;
+}
+
+.module-view__summary {
+  height: var(--size-summary);
+  min-height: var(--size-summary);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 24px;
+}
+
+.module-list { gap: var(--space-3); }
+
+.module-row,
+.agenda-entry,
+.routine-row,
+.db-list__item {
+  height: var(--size-row);
+  min-height: var(--size-row);
+  padding: 10px 14px;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.module-row:has(.goal-progress),
+.module-row:has(.habit-week),
+.module-row:has(.module-row__desc),
+.module-row:has(.media-embed) {
+  height: auto;
+  min-height: var(--size-row);
+}
+
+.is-compact .module-row,
+.is-compact .agenda-entry,
+.is-compact .routine-row,
+.is-compact .db-list__item {
+  height: var(--size-row-compact);
+  min-height: var(--size-row-compact);
+  padding: 8px 12px;
+}
+
+.project-grid { gap: var(--space-3); }
+.project-card { min-height: 148px; padding: var(--space-4); border-radius: 18px; }
+.finance-summary { gap: var(--space-3); }
+.finance-stat { height: 92px; min-height: 92px; border-radius: 20px; }
+
+.dashboard-preset-card {
+  height: 140px;
+  min-height: 140px;
+  border-radius: 20px;
+}
 
 .music-player__screen,
 .music-player__stage,
@@ -698,40 +812,12 @@ input.input,
 }
 
 .music-player__cover { width: var(--size-cover); height: var(--size-cover); }
-
-.module-card { min-height: var(--size-card-compact); }
-.module-view__summary {
-  min-height: var(--size-summary);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-.module-row,
-.agenda-entry,
-.routine-row,
-.db-list__item {
-  min-height: var(--size-row);
-  align-items: center;
-}
-
-.is-compact .module-row,
-.is-compact .agenda-entry,
-.is-compact .routine-row,
-.is-compact .db-list__item {
-  min-height: var(--size-row-compact);
-}
-
-.project-card { min-height: 116px; }
-.finance-stat { min-height: 88px; }
-
-.area-toolbar {
-  min-height: 52px;
-  border-radius: var(--apple-radius);
-}
+.music-player__play { width: 56px; height: 56px; border-radius: 50%; }
+.spotify-stage__icon { width: 72px; height: 72px; }
 
 .spotify-stage__actions {
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
 }
 
@@ -746,6 +832,11 @@ input.input,
   color: var(--text-tertiary);
   font-size: 10px;
   line-height: 1.35;
+}
+
+@media (max-width: 1080px) {
+  .widget-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widget-shell.widget--wide { grid-column: span 2; }
 }
 
 @media (max-width: 860px) {
@@ -764,6 +855,43 @@ input.input,
   .area-toolbar__tools { width: 100%; flex-wrap: wrap; }
   .area-toolbar__search { flex: 1; }
   .area-toolbar__presets-panel { right: auto; left: 0; }
+}
+
+@media (max-width: 700px) {
+  .widget-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+
+  .widget-shell,
+  .widget-shell.widget--sm,
+  .widget-shell.widget--md,
+  .widget-shell.widget--wide,
+  .widget-shell.widget--wide.widget-shell--music,
+  .widget-shell.widget--md.widget-shell--calendar,
+  .widget-shell.widget--md.widget-shell--activity-chart,
+  .widget-shell.widget--md.widget-shell--spaces-chart {
+    grid-column: auto;
+    grid-row: auto;
+    min-height: 220px;
+  }
+
+  .widget-shell.widget--music { min-height: 380px; }
+
+  .widget-grid > .widget-shell > .widget {
+    height: auto;
+    min-height: inherit;
+    overflow: visible;
+  }
+
+  .widget-grid > .widget-shell > .widget > ul,
+  .widget-grid > .widget-shell > .widget > .chart-auto,
+  .widget-grid > .widget-shell > .widget > .mini-calendar,
+  .widget-grid > .widget-shell > .widget > .progress-body,
+  .widget-grid > .widget-shell > .widget > .quick-grid,
+  .widget-grid > .widget-shell > .widget > .music-player {
+    overflow: visible;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

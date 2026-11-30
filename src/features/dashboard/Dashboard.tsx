@@ -724,7 +724,7 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
         {layout.widgets.filter((w) => isVisible(w.id)).map((w) => (
           <div
             key={w.id}
-            className={`widget-shell widget--${w.size} ${dragWidgetId === w.id ? 'is-dragging' : ''}`}
+            className={`widget-shell widget-shell--${w.id} widget--${w.size} ${dragWidgetId === w.id ? 'is-dragging' : ''}`}
             draggable
             onDragStart={(e) => {
               const target = e.target as HTMLElement
