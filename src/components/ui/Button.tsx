@@ -32,15 +32,13 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean
 }
 
-export function IconButton({ label, active = false, className = '', children, disabled, ...props }: IconButtonProps) {
+export function IconButton({ label, active = false, className = '', children, ...props }: IconButtonProps) {
   return (
     <button
       type="button"
       className={`icon-btn ${active ? 'is-active' : ''} ${className}`}
       aria-label={label}
       title={label}
-      disabled={disabled}
-      aria-disabled={disabled || undefined}
       {...props}
     >
       {children}

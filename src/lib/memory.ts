@@ -117,7 +117,7 @@ export function normalizeAgentChat(value: unknown): AgentMessage[] {
             id: proposal.id,
             kind: proposal.kind as AgentProposalKind,
             description: typeof proposal.description === 'string' ? proposal.description : '',
-            requiresApproval: typeof proposal.requiresApproval === 'boolean' ? proposal.requiresApproval : true,
+            requiresApproval: true as const,
             payload: isRecord(proposal.payload) ? proposal.payload : {},
             status,
           }]

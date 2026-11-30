@@ -30,12 +30,6 @@ export function PersonalSetup() {
   const questions = useMemo(() => visibleQuestions(answers), [answers])
   const question = questions[Math.min(step, questions.length - 1)]
   const selected = question ? answerValue(answers, question.id) : []
-  const needsSelection =
-    !!question &&
-    !question.optional &&
-    (question.kind === 'single' || question.kind === 'multi') &&
-    (question.options?.length ?? 0) > 0
-  const canContinue = !needsSelection || selected.length > 0
   const detailLevel = answers.detail ?? DEFAULT_DETAIL
   const scaleActive = (value: number) => detailLevel === value
   // After "Refazer Personal Setup" the completed flag is false, so detect an
@@ -47,7 +41,6 @@ export function PersonalSetup() {
   }, [questions.length, step])
 
   const goNext = () => {
-    if (!canContinue) return
     if (step < questions.length - 1) setStep(step + 1)
     else {
       setPlan(generatePlan(answers))
@@ -215,13 +208,7 @@ export function PersonalSetup() {
               </div>
               <div className="setup__footer-right">
                 {question?.optional && <Button variant="ghost" onClick={goNext}>Pular etapa</Button>}
-                <Button
-                  variant="primary"
-                  onClick={goNext}
-                  icon={<ArrowRight size={16} />}
-                  disabled={!canContinue}
-                  title={canContinue ? undefined : 'Selecione pelo menos uma opção para continuar'}
-                >
+                <Button variant="primary" onClick={goNext} icon={<ArrowRight size={16} />}>
                   {step === questions.length - 1 ? 'Ver estrutura' : 'Continuar'}
                 </Button>
               </div>

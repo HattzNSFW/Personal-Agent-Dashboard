@@ -4,14 +4,12 @@ import type { ID, Priority, RecurringTask, RecurrenceKind } from '../../types/do
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, Field, Input, Segmented } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
-import { PresetsToolbar } from '../../components/ui/PresetsToolbar'
 import { useWorkspace } from '../../state/context'
 import type { RoutineInput } from '../../lib/routines'
 import {
   dueTasks, formatRecurrence, isTaskDone, RECURRENCE_LABELS, routineSummary,
   streakFor, todayKey, WEEKDAY_LABELS,
 } from '../../lib/routines'
-import { matchesQuery, sortBy, useViewPresets } from '../../lib/viewPresets'
 
 const PRIORITY_LABELS: Record<Priority, string> = { 1: 'Padrão', 2: 'Média', 3: 'Maior' }
 
@@ -27,21 +25,8 @@ const RECURRENCES: Array<{ value: RecurrenceKind; label: string }> = [
   { value: 'interval', label: 'A cada N dias' },
 ]
 
-const FILTERS = [
-  { id: 'all', label: 'Todas' },
-  { id: 'today', label: 'Hoje' },
-  { id: 'done', label: 'Concluídas' },
-  { id: 'pending', label: 'Pendentes' },
-]
-
-const SORTS = [
-  { id: 'name', label: 'Nome' },
-  { id: 'recurrence', label: 'Recorrência' },
-]
-
 export function RoutinesView() {
   const { state, actions } = useWorkspace()
-  const { filter, sort, query, density } = useViewPresets('routines').view
   const { routines } = state
   const [text, setText] = useState('')
   const [priority, setPriority] = useState<Priority>(1)
@@ -55,34 +40,10 @@ export function RoutinesView() {
   const today = useMemo(() => dueTasks(routines.tasks, key), [routines.tasks, key])
   const summary = useMemo(() => routineSummary(routines.tasks, routines.history, key), [routines.tasks, routines.history, key])
   const todayIds = useMemo(() => new Set(today.map((task) => task.id)), [today])
-
-  const filteredTasks = useMemo(() => {
-    const filtered = routines.tasks.filter((task) => {
-      const doneToday = isTaskDone(task, routines.history, key)
-      if (filter === 'today' && !todayIds.has(task.id)) return false
-      if (filter === 'done' && !doneToday) return false
-      if (filter === 'pending' && (!todayIds.has(task.id) || doneToday)) return false
-      return matchesQuery(query, [
-        task.text,
-        RECURRENCE_LABELS[task.recurrence],
-        formatRecurrence(task),
-        PRIORITY_LABELS[task.priority],
-        task.weekdays.join(','),
-        task.intervalDays,
-      ])
-    })
-    return sortBy(filtered, sort, {
-      recent: (task) => task.createdAt,
-      name: (task) => task.text,
-      recurrence: (task) => RECURRENCE_LABELS[task.recurrence],
-    })
-  }, [routines.tasks, routines.history, filter, sort, query, key, todayIds])
-
-  const visibleToday = filteredTasks.filter((task) => todayIds.has(task.id))
-  const visibleOther = filteredTasks.filter((task) => !todayIds.has(task.id))
-  const visibleDone = visibleToday.filter((task) => isTaskDone(task, routines.history, key)).length
-  const noCriteria = filter === 'all' && !query.trim()
-  const compact = density === 'compact' ? 'is-compact' : ''
+  const otherTasks = useMemo(
+    () => routines.tasks.filter((task) => !todayIds.has(task.id)).sort((a, b) => a.createdAt - b.createdAt),
+    [routines.tasks, todayIds],
+  )
 
   const resetForm = () => {
     setText('')
@@ -230,19 +191,17 @@ export function RoutinesView() {
         </div>
       </form>
 
-      <PresetsToolbar area="routines" filters={FILTERS} sorts={SORTS} placeholder="Buscar rotinas..." />
-
       <section className="routines__section">
         <div className="routines__section-head">
           <div>
             <h2><CalendarCheck2 size={17} /> Hoje</h2>
             <p>Rotinas que devem ser feitas hoje.</p>
           </div>
-          <span className="badge">{visibleDone} de {visibleToday.length}</span>
+          <span className="badge">{summary.done} de {summary.due}</span>
         </div>
-        {visibleToday.length ? (
-          <ul className={`routine-list ${compact}`}>
-            {visibleToday.map((task) => {
+        {today.length ? (
+          <ul className="routine-list">
+            {today.map((task) => {
               const done = isTaskDone(task, routines.history, key)
               return (
                 <li key={task.id} className={`routine-row ${done ? 'is-done' : ''}`}>
@@ -271,17 +230,15 @@ export function RoutinesView() {
         ) : (
           <EmptyState
             icon={<Repeat2 size={22} />}
-            title={routines.tasks.length ? (noCriteria ? 'Nenhuma rotina para hoje' : 'Nenhuma rotina corresponde') : 'Nenhuma rotina ainda'}
+            title={routines.tasks.length ? 'Nenhuma rotina para hoje' : 'Nenhuma rotina ainda'}
             description={routines.tasks.length
-              ? (noCriteria
-                ? 'Suas rotinas semanais ou de intervalo voltam em outros dias.'
-                : 'Ajuste os filtros ou a busca para ver suas rotinas.')
+              ? 'Suas rotinas semanais ou de intervalo voltam em outros dias.'
               : 'Crie uma rotina acima para acompanhar seus ciclos aqui.'}
           />
         )}
       </section>
 
-      {visibleOther.length > 0 && (
+      {otherTasks.length > 0 && (
         <section className="routines__section">
           <div className="routines__section-head">
             <div>
@@ -289,8 +246,8 @@ export function RoutinesView() {
               <p>Fora do ciclo de hoje.</p>
             </div>
           </div>
-          <ul className={`routine-list ${compact}`}>
-            {visibleOther.map((task) => (
+          <ul className="routine-list">
+            {otherTasks.map((task) => (
               <li key={task.id} className="routine-row">
                 <span className="routine-check is-empty" aria-hidden="true" />
                 <div className="routine-row__body">

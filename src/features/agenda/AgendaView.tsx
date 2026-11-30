@@ -4,14 +4,12 @@ import type { AgendaEntry, ID } from '../../types/domain'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, Field, Input, Textarea } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
-import { PresetsToolbar } from '../../components/ui/PresetsToolbar'
 import { useWorkspace } from '../../state/context'
 import {
   dateKey, describeDate, findConflict, formatSlots, freeSlots, isValidDateKey,
   sortAgenda, type AgendaInput,
 } from '../../lib/schedule'
 import { setWorkWindow, workWindow } from '../../lib/memory'
-import { matchesQuery, sortBy, useViewPresets } from '../../lib/viewPresets'
 
 interface AgendaViewProps {
   onOpenAI: () => void
@@ -26,25 +24,12 @@ interface Draft {
   notes: string
 }
 
-const FILTERS = [
-  { id: 'all', label: 'Todos' },
-  { id: 'today', label: 'Hoje' },
-  { id: 'upcoming', label: 'Próximos' },
-  { id: 'past', label: 'Passados' },
-]
-
-const SORTS = [
-  { id: 'date', label: 'Data' },
-  { id: 'title', label: 'Título' },
-]
-
 function emptyDraft(date = dateKey(new Date())): Draft {
   return { title: '', date, start: '09:00', end: '10:00', pageId: '', notes: '' }
 }
 
 export function AgendaView({ onOpenAI }: AgendaViewProps) {
   const { state, actions } = useWorkspace()
-  const { filter, sort, query, density } = useViewPresets('agenda').view
   const [draft, setDraft] = useState<Draft>(() => emptyDraft())
   const [editingId, setEditingId] = useState<ID | null>(null)
   const [deleteFor, setDeleteFor] = useState<AgendaEntry | null>(null)
@@ -58,29 +43,9 @@ export function AgendaView({ onOpenAI }: AgendaViewProps) {
   }, [state.agentMemory])
 
   const pageMap = useMemo(() => new Map(state.pages.map((page) => [page.id, page])), [state.pages])
-  const allEntries = useMemo(() => sortAgenda(state.agenda), [state.agenda])
+  const entries = useMemo(() => sortAgenda(state.agenda), [state.agenda])
   const today = dateKey(new Date())
-  const todayCount = allEntries.filter((entry) => entry.date === today).length
-
-  const entries = useMemo(() => {
-    const filtered = allEntries.filter((entry) => {
-      if (filter === 'today' && entry.date !== today) return false
-      if (filter === 'upcoming' && entry.date <= today) return false
-      if (filter === 'past' && entry.date >= today) return false
-      return matchesQuery(query, [
-        entry.title,
-        entry.date,
-        entry.start,
-        entry.end,
-        entry.notes,
-        pageMap.get(entry.pageId ?? '')?.title,
-      ])
-    })
-    return sortBy(filtered, sort, {
-      date: (entry) => -new Date(`${entry.date}T${entry.start}:00`).getTime(),
-      title: (entry) => entry.title,
-    })
-  }, [allEntries, filter, sort, query, today, pageMap])
+  const todayCount = entries.filter((entry) => entry.date === today).length
 
   const candidate: AgendaInput = {
     title: draft.title.trim() || 'Compromisso',
@@ -105,8 +70,6 @@ export function AgendaView({ onOpenAI }: AgendaViewProps) {
     }
     return [...byDate.entries()]
   }, [entries])
-
-  const compact = density === 'compact' ? 'is-compact' : ''
 
   const saveWindow = () => {
     const next = setWorkWindow(state.agentMemory, windowStart, windowEnd)
@@ -292,14 +255,13 @@ export function AgendaView({ onOpenAI }: AgendaViewProps) {
           <h2>Compromissos</h2>
           <small>{entries.length}</small>
         </div>
-        <PresetsToolbar area="agenda" filters={FILTERS} sorts={SORTS} placeholder="Buscar compromissos..." />
         {groups.length ? groups.map(([date, items]) => (
           <div className="agenda-day" key={date}>
             <div className="agenda-day__head">
               <strong>{describeDate(date)}</strong>
               <small>{items.length} {items.length === 1 ? 'compromisso' : 'compromissos'}</small>
             </div>
-            <ul className={`agenda-list ${compact}`}>
+            <ul className="agenda-list">
               {items.map((entry) => {
                 const page = entry.pageId ? pageMap.get(entry.pageId) : undefined
                 return (
@@ -331,10 +293,8 @@ export function AgendaView({ onOpenAI }: AgendaViewProps) {
         )) : (
           <EmptyState
             icon={<CalendarClock size={22} />}
-            title={state.agenda.length ? 'Nenhum compromisso corresponde' : 'Nenhum compromisso'}
-            description={state.agenda.length
-              ? 'Ajuste os filtros ou a busca para ver os compromissos.'
-              : 'Adicione um horário acima ou peça à Personal AI para agendar algo por você.'}
+            title="Nenhum compromisso"
+            description="Adicione um horário acima ou peça à Personal AI para agendar algo por você."
           />
         )}
       </section>

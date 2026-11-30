@@ -2,63 +2,7 @@ export type ID = string
 
 export type DetailLevel = 1 | 2 | 3 | 4 | 5
 
-export type ThemeName = 'dark' | 'light' | 'midnight' | 'pearl' | 'lavender' | 'sage' | 'obsidian'
-export type FontName = 'system' | 'inter' | 'manrope' | 'dm-sans' | 'serif'
-export type AccentColor = 'blue' | 'silver' | 'violet' | 'emerald' | 'amber' | 'rose' | 'cyan'
-
-export type DashboardWidgetId =
-  | 'overview'
-  | 'music'
-  | 'tasks'
-  | 'routines'
-  | 'agenda'
-  | 'goals'
-  | 'progress'
-  | 'activity-chart'
-  | 'spaces-chart'
-  | 'calendar'
-  | 'upcoming-dates'
-  | 'recent'
-  | 'quick-access'
-  | 'ai'
-  | 'focus'
-  | 'week-summary'
-  | 'quick-note'
-
-export type DashboardWidgetSize = 'sm' | 'md' | 'wide'
-
-export interface DashboardWidgetConfig {
-  id: DashboardWidgetId
-  visible: boolean
-  size: DashboardWidgetSize
-}
-
-export interface DashboardHeroConfig {
-  enabled: boolean
-  title: string
-  subtitle: string
-  imageId: string | null
-  imageKind: 'gallery' | 'asset' | null
-  overlay: BannerOverlay
-  overlayIntensity: number
-}
-
-export interface DashboardSavedLayout {
-  id: ID
-  name: string
-  widgets: DashboardWidgetConfig[]
-  hero: DashboardHeroConfig
-  quickNote: string
-  createdAt: number
-  updatedAt: number
-}
-
-export interface DashboardLayout {
-  widgets: DashboardWidgetConfig[]
-  hero: DashboardHeroConfig
-  quickNote: string
-  savedLayouts: DashboardSavedLayout[]
-}
+export type ThemeName = 'dark' | 'light' | 'midnight' | 'pearl' | 'lavender' | 'sage'
 
 /** 1 = padrão, 3 = mais alta. */
 export type Priority = 1 | 2 | 3
@@ -203,29 +147,12 @@ export type AgentProposalKind =
   | 'forget-route'
   | 'set-work-window'
   | 'set-tone'
-  | 'create-goal'
-  | 'create-habit'
-  | 'create-project'
-  | 'add-finance-transaction'
-  | 'create-media-item'
-  | 'update-goal'
-  | 'checkin-habit'
-  | 'update-project-status'
-  | 'toggle-project-task'
-  | 'update-media-status'
-  | 'add-database-row'
-  | 'add-project-task'
-  | 'spotify-control'
-  | 'spotify-play'
-  | 'apply-area-preset'
-  | 'create-area-preset'
-  | 'apply-dashboard-preset'
 
 export interface AgentProposal {
   id: ID
   kind: AgentProposalKind
   description: string
-  requiresApproval: boolean
+  requiresApproval: true
   payload: Record<string, unknown>
   status?: 'pending' | 'applied' | 'dismissed'
 }
@@ -284,13 +211,8 @@ export interface AssetMeta {
   createdAt: number
 }
 
-export type AreaId = 'dashboard' | 'pages' | 'routines' | 'agenda' | 'goals' | 'habits' | 'projects' | 'databases' | 'finance' | 'media' | 'settings' | 'ai'
-
 export interface Preferences {
   theme: ThemeName
-  font: FontName
-  accent: AccentColor
-  accentByArea: Partial<Record<AreaId, AccentColor>>
   sidebarCollapsed: boolean
   aiPermissions: {
     readData: boolean
@@ -298,7 +220,6 @@ export interface Preferences {
     writeData: boolean
     destructive: boolean
   }
-  dashboard: DashboardLayout
 }
 
 export interface SetupAnswers {
@@ -333,105 +254,6 @@ export interface WorkspacePlanItem {
   children: PlanChild[]
 }
 
-export type GoalStatus = 'active' | 'done' | 'paused'
-
-export interface Goal {
-  id: ID
-  title: string
-  description: string
-  status: GoalStatus
-  targetDate: string | null
-  progress: number
-  createdAt: number
-  updatedAt: number
-}
-
-export type HabitCadence = 'daily' | 'weekly'
-
-export interface Habit {
-  id: ID
-  name: string
-  cadence: HabitCadence
-  targetPerWeek: number
-  checkins: Record<string, boolean>
-  archived: boolean
-  createdAt: number
-  updatedAt: number
-}
-
-export type ProjectStatus = 'active' | 'paused' | 'done'
-
-export interface ProjectTask {
-  id: ID
-  text: string
-  done: boolean
-}
-
-export interface Project {
-  id: ID
-  name: string
-  description: string
-  status: ProjectStatus
-  dueDate: string | null
-  tasks: ProjectTask[]
-  createdAt: number
-  updatedAt: number
-}
-
-export type DatabaseColumnType = 'text' | 'number' | 'select' | 'date' | 'checkbox'
-
-export interface DatabaseColumn {
-  id: ID
-  name: string
-  type: DatabaseColumnType
-  options?: string[]
-}
-
-export interface DatabaseRow {
-  id: ID
-  cells: Record<string, string | number | boolean | null>
-}
-
-export interface DatabaseDef {
-  id: ID
-  name: string
-  description: string
-  columns: DatabaseColumn[]
-  rows: DatabaseRow[]
-  createdAt: number
-  updatedAt: number
-}
-
-export type FinanceKind = 'income' | 'expense'
-
-export interface FinanceTransaction {
-  id: ID
-  kind: FinanceKind
-  amountCents: number
-  category: string
-  note: string
-  date: string
-  createdAt: number
-}
-
-export interface FinanceData {
-  transactions: FinanceTransaction[]
-}
-
-export type MediaKind = 'music' | 'video' | 'podcast' | 'book' | 'article' | 'other'
-export type MediaStatus = 'planned' | 'doing' | 'done'
-
-export interface MediaItem {
-  id: ID
-  title: string
-  kind: MediaKind
-  url: string
-  status: MediaStatus
-  notes: string
-  createdAt: number
-  updatedAt: number
-}
-
 export interface BackupFile {
   format: 'personal-os-backup'
   version: 1
@@ -447,11 +269,5 @@ export interface BackupFile {
     agenda?: AgendaEntry[]
     agentMemory?: AgentMemory
     agentChat?: AgentMessage[]
-    goals?: Goal[]
-    habits?: Habit[]
-    projects?: Project[]
-    databases?: DatabaseDef[]
-    finance?: FinanceData
-    media?: MediaItem[]
   }
 }

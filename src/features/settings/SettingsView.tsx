@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Download, RotateCcw, Sparkles, Upload } from 'lucide-react'
-import type { AccentColor, AreaId, BackupFile, FontName, ThemeName } from '../../types/domain'
+import type { BackupFile, ThemeName } from '../../types/domain'
 import { Button } from '../../components/ui/Button'
 import { Toggle } from '../../components/ui/Controls'
 import { ConfirmDialog } from '../../components/ui/Modal'
@@ -8,46 +8,12 @@ import { downloadBackup, readBackupFile } from '../../lib/backup'
 import { useWorkspace } from '../../state/context'
 
 const THEMES: Array<{ id: ThemeName; label: string; description: string }> = [
-  { id: 'obsidian', label: 'Obsidian', description: 'Dark luxury, contraste refinado' },
   { id: 'dark', label: 'Dark', description: 'Escuro equilibrado' },
-  { id: 'midnight', label: 'Midnight', description: 'Azul profundo' },
   { id: 'light', label: 'Light', description: 'Claro e limpo' },
+  { id: 'midnight', label: 'Midnight', description: 'Azul profundo' },
   { id: 'pearl', label: 'Pearl', description: 'Quente e suave' },
   { id: 'lavender', label: 'Lavender', description: 'Violeta discreto' },
   { id: 'sage', label: 'Sage', description: 'Verde sereno' },
-]
-
-const ACCENTS: Array<{ id: AccentColor; label: string; color: string }> = [
-  { id: 'blue', label: 'Azul', color: '#8fa8ff' },
-  { id: 'silver', label: 'Prata', color: '#b8c0cc' },
-  { id: 'violet', label: 'Violeta', color: '#a89bff' },
-  { id: 'emerald', label: 'Esmeralda', color: '#7ccba0' },
-  { id: 'amber', label: 'Âmbar', color: '#e0b15e' },
-  { id: 'rose', label: 'Rosé', color: '#e79ab0' },
-  { id: 'cyan', label: 'Ciano', color: '#76c7d6' },
-]
-
-const FONTS: Array<{ id: FontName; label: string; description: string }> = [
-  { id: 'system', label: 'Sistema', description: 'Padrão do seu dispositivo' },
-  { id: 'inter', label: 'Inter', description: 'Moderna e limpa' },
-  { id: 'manrope', label: 'Manrope', description: 'Suave e arredondada' },
-  { id: 'dm-sans', label: 'DM Sans', description: 'Geométrica e amigável' },
-  { id: 'serif', label: 'Lora', description: 'Serif elegante' },
-]
-
-const AREAS: Array<{ id: AreaId; label: string }> = [
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'pages', label: 'Páginas' },
-  { id: 'routines', label: 'Rotinas' },
-  { id: 'agenda', label: 'Agenda' },
-  { id: 'goals', label: 'Objetivos' },
-  { id: 'habits', label: 'Hábitos' },
-  { id: 'projects', label: 'Projetos' },
-  { id: 'databases', label: 'Bases' },
-  { id: 'finance', label: 'Finanças' },
-  { id: 'media', label: 'Mídia' },
-  { id: 'settings', label: 'Configurações' },
-  { id: 'ai', label: 'Personal AI' },
 ]
 
 export function SettingsView() {
@@ -110,70 +76,6 @@ export function SettingsView() {
               <small>{theme.description}</small>
             </button>
           ))}
-        </div>
-        <div className="settings__subsection">
-          <h3>Cor de destaque</h3>
-          <p>Personalize o accent do sistema sem perder consistência.</p>
-          <div className="accent-grid">
-            {ACCENTS.map((accent) => (
-              <button
-                key={accent.id}
-                type="button"
-                className={`accent-swatch ${preferences.accent === accent.id ? 'is-active' : ''}`}
-                onClick={() => actions.updatePreferences({ accent: accent.id })}
-                aria-label={`Accent ${accent.label}`}
-                title={accent.label}
-              >
-                <span style={{ background: accent.color }} />
-                <small>{accent.label}</small>
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="settings__subsection">
-          <h3>Acento por área</h3>
-          <p>Opcional: defina um accent diferente para áreas específicas. Se vazio, usa o accent global.</p>
-          <div className="area-accent-grid">
-            {AREAS.map((area) => {
-              const value = preferences.accentByArea[area.id] ?? ''
-              return (
-                <label key={area.id} className="area-accent-row">
-                  <span>{area.label}</span>
-                  <select
-                    value={value}
-                    onChange={(e) => {
-                      const next = e.target.value as AccentColor | ''
-                      const accentByArea = { ...preferences.accentByArea }
-                      if (next) accentByArea[area.id] = next
-                      else delete accentByArea[area.id]
-                      actions.updatePreferences({ accentByArea })
-                    }}
-                  >
-                    <option value="">Padrão (global)</option>
-                    {ACCENTS.map((accent) => <option key={accent.id} value={accent.id}>{accent.label}</option>)}
-                  </select>
-                </label>
-              )
-            })}
-          </div>
-        </div>
-        <div className="settings__subsection">
-          <h3>Fonte</h3>
-          <p>Escolha a tipografia do app.</p>
-          <div className="font-grid">
-            {FONTS.map((font) => (
-              <button
-                key={font.id}
-                type="button"
-                className={`font-card ${preferences.font === font.id ? 'is-active' : ''}`}
-                onClick={() => actions.updatePreferences({ font: font.id })}
-                data-font={font.id}
-              >
-                <strong>{font.label}</strong>
-                <small>{font.description}</small>
-              </button>
-            ))}
-          </div>
         </div>
         <div className="settings__toggles">
           <Toggle
@@ -238,9 +140,9 @@ export function SettingsView() {
         </p>
         <div className="settings__toggles">
           <Toggle label="Permitir leitura de dados" description="Permite enviar um resumo de páginas, tarefas, rotinas e agenda junto com a mensagem." checked={preferences.aiPermissions.readData} onChange={(value) => actions.updatePermission('readData', value)} />
-          <Toggle label="Permitir sugestões" description="Permite que a Personal AI sugira ações e mudanças no seu espaço." checked={preferences.aiPermissions.suggestions} onChange={(value) => actions.updatePermission('suggestions', value)} />
-          <Toggle label="Permitir escrita" description="Ações seguras podem ser aplicadas automaticamente; ações destrutivas ou ambíguas pedem confirmação." checked={preferences.aiPermissions.writeData} onChange={(value) => actions.updatePermission('writeData', value)} />
-          <Toggle label="Operações destrutivas" description="Ações destrutivas só acontecem com sua confirmação explícita." checked={preferences.aiPermissions.destructive} onChange={(value) => actions.updatePermission('destructive', value)} />
+          <Toggle label="Permitir sugestões" description="Sugestões exigem aprovação antes de mudar qualquer dado." checked={preferences.aiPermissions.suggestions} onChange={(value) => actions.updatePermission('suggestions', value)} />
+          <Toggle label="Permitir escrita" description="Ainda exige confirmação para cada alteração proposta." checked={preferences.aiPermissions.writeData} onChange={(value) => actions.updatePermission('writeData', value)} />
+          <Toggle label="Operações destrutivas" description="Exclusões precisam de confirmação explícita mesmo com esta opção ativa." checked={preferences.aiPermissions.destructive} onChange={(value) => actions.updatePermission('destructive', value)} />
         </div>
       </section>
 

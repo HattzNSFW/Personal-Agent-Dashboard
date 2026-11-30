@@ -22,16 +22,7 @@ export function BlockEditor({ pageId }: BlockEditorProps) {
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [deleteFor, setDeleteFor] = useState<Block | null>(null)
-  const [dragId, setDragId] = useState<string | null>(null)
-  const [dropTarget, setDropTarget] = useState<{ id: string; position: 'before' | 'after' } | null>(null)
   const blocks = state.blocks.filter((block) => block.pageId === pageId).sort((a, b) => a.order - b.order)
-
-  const handleDrop = (targetId: string) => {
-    if (!dragId || !dropTarget || dropTarget.id !== targetId) return
-    actions.moveBlock(dragId, targetId, dropTarget.position)
-    setDragId(null)
-    setDropTarget(null)
-  }
 
   const addBlock = (type: BlockType, afterId: string | null) => {
     actions.createBlock(pageId, type, afterId)
@@ -71,16 +62,6 @@ export function BlockEditor({ pageId }: BlockEditorProps) {
           onSelectType={(type) => addBlock(type, block.id)}
           onCloseMenu={() => setMenuFor(null)}
           onDelete={() => setDeleteFor(block)}
-          dragging={dragId === block.id}
-          dropPosition={dropTarget?.id === block.id ? dropTarget.position : null}
-          onDragStartBlock={() => setDragId(block.id)}
-          onDragEndBlock={() => { setDragId(null); setDropTarget(null) }}
-          onDragOverBlock={(position) => {
-            if (!dragId || dragId === block.id) return
-            setDropTarget({ id: block.id, position })
-          }}
-          onDragLeaveBlock={() => setDropTarget((current) => (current?.id === block.id ? null : current))}
-          onDropBlock={() => handleDrop(block.id)}
         />
       ))}
       <div className="blocks__footer">
@@ -110,19 +91,9 @@ interface BlockRowProps {
   onCloseMenu: () => void
   onSelectType: (type: BlockType) => void
   onDelete: () => void
-  dragging: boolean
-  dropPosition: 'before' | 'after' | null
-  onDragStartBlock: () => void
-  onDragEndBlock: () => void
-  onDragOverBlock: (position: 'before' | 'after') => void
-  onDragLeaveBlock: () => void
-  onDropBlock: () => void
 }
 
-function BlockRow({
-  block, index, total, menuOpen, onToggleMenu, onCloseMenu, onSelectType, onDelete,
-  dragging, dropPosition, onDragStartBlock, onDragEndBlock, onDragOverBlock, onDragLeaveBlock, onDropBlock,
-}: BlockRowProps) {
+function BlockRow({ block, index, total, menuOpen, onToggleMenu, onCloseMenu, onSelectType, onDelete }: BlockRowProps) {
   const { state, actions } = useWorkspace()
   const [galleryOpen, setGalleryOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -445,38 +416,10 @@ function BlockRow({
   }
 
   return (
-    <div
-      className={`block block--${block.type}${dragging ? ' is-dragging' : ''}${dropPosition ? ` is-drop-${dropPosition}` : ''}`}
-      onDragOver={(event) => {
-        if (dragging) return
-        event.preventDefault()
-        const rect = event.currentTarget.getBoundingClientRect()
-        const position = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-        onDragOverBlock(position)
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node)) onDragLeaveBlock()
-      }}
-      onDrop={(event) => {
-        event.preventDefault()
-        onDropBlock()
-      }}
-    >
+    <div className={`block block--${block.type}`}>
       <div className="block__gutter">
         <IconButton label="Adicionar bloco" onClick={onToggleMenu}><Plus size={15} /></IconButton>
-        <span
-          className="block__handle"
-          title="Arraste para reorganizar"
-          draggable
-          onDragStart={(event) => {
-            event.dataTransfer.effectAllowed = 'move'
-            event.dataTransfer.setData('text/plain', block.id)
-            onDragStartBlock()
-          }}
-          onDragEnd={onDragEndBlock}
-        >
-          <GripVertical size={14} />
-        </span>
+        <span className="block__handle" title="Arraste para reorganizar"><GripVertical size={14} /></span>
       </div>
       <div className="block__content">
         {block.example && (

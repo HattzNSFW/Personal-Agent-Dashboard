@@ -1,9 +1,7 @@
 import type {
-  AgendaEntry, AgentMemory, AgentMessage, AgentProposal, Block, DatabaseDef, FinanceData, Goal, Habit,
-  MediaItem, Page, Preferences, Project, RoutinesData,
+  AgendaEntry, AgentMemory, AgentMessage, AgentProposal, Block, Page, RoutinesData,
 } from '../types/domain'
 import { createId } from './id'
-import type { ViewPresetsData } from './viewPresets'
 
 export type {
   AgentMessage, AgentProposal, AgentProposalKind,
@@ -18,18 +16,6 @@ export interface AgentContext {
   agenda?: AgendaEntry[]
   memory?: AgentMemory
   now?: Date
-  goals?: Goal[]
-  habits?: Habit[]
-  projects?: Project[]
-  databases?: DatabaseDef[]
-  finance?: FinanceData
-  media?: MediaItem[]
-  /** Preferências relevantes para personalizar respostas (sem segredos). */
-  preferences?: Pick<Preferences, 'theme' | 'accent' | 'font'>
-  /** Presets salvos no navegador, apenas nomes/configurações de interface. */
-  viewPresets?: ViewPresetsData
-  /** Estado público da integração com Spotify (nunca tokens). */
-  spotify?: { configured?: boolean; connected?: boolean }
 }
 
 export interface AgentReply {

@@ -171,10 +171,6 @@
   text-decoration: line-through;
 }
 
-.routine-row {
-  animation: fade-up var(--dur) var(--ease-soft) both;
-}
-
 .routine-check {
   display: grid;
   place-items: center;
@@ -187,16 +183,10 @@
   background: transparent;
   color: var(--accent-contrast);
   cursor: pointer;
-  transition: transform var(--dur) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
 .routine-check:hover {
-  transform: scale(1.08);
   border-color: var(--accent);
-}
-
-.routine-check[aria-pressed='true'] svg {
-  animation: pop-in var(--dur) var(--ease-spring);
 }
 
 .routine-check[aria-pressed='true'] {

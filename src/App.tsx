@@ -9,12 +9,6 @@ import { PersonalSetup } from './features/onboarding/PersonalSetup'
 import { Dashboard } from './features/dashboard/Dashboard'
 import { AgendaView } from './features/agenda/AgendaView'
 import { RoutinesView } from './features/routines/RoutinesView'
-import { GoalsView } from './features/goals/GoalsView'
-import { HabitsView } from './features/habits/HabitsView'
-import { ProjectsView } from './features/projects/ProjectsView'
-import { DatabasesView } from './features/databases/DatabasesView'
-import { FinanceView } from './features/finance/FinanceView'
-import { MediaView } from './features/media/MediaView'
 import { PageView } from './features/pages/PageView'
 import { SettingsView } from './features/settings/SettingsView'
 import { AIPanel } from './features/ai/AIPanel'
@@ -83,18 +77,13 @@ export default function App() {
           page={page}
           ancestors={ancestors}
           onNavigate={navigate}
+          onOpenCommand={() => setCommandOpen(true)}
           onOpenAI={() => setAIOpen(true)}
         />
-        <main className="content-scroll" data-accent={state.preferences.accentByArea[view.kind === 'page' ? 'pages' : view.kind] ?? undefined}>
+        <main className="content-scroll">
           {view.kind === 'dashboard' && <Dashboard onNavigate={navigate} onOpenAI={() => setAIOpen(true)} />}
           {view.kind === 'agenda' && <AgendaView onOpenAI={() => setAIOpen(true)} />}
           {view.kind === 'routines' && <RoutinesView />}
-          {view.kind === 'goals' && <GoalsView />}
-          {view.kind === 'habits' && <HabitsView />}
-          {view.kind === 'projects' && <ProjectsView />}
-          {view.kind === 'databases' && <DatabasesView />}
-          {view.kind === 'finance' && <FinanceView />}
-          {view.kind === 'media' && <MediaView />}
           {view.kind === 'page' && <PageView id={view.id} onNavigate={navigate} />}
           {view.kind === 'settings' && <SettingsView />}
         </main>
@@ -122,13 +111,11 @@ export default function App() {
       </nav>
 
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} onNavigate={navigate} />
-      <div data-accent={state.preferences.accentByArea.ai ?? undefined}>
-        <AIPanel
-          open={aiOpen}
-          onClose={() => setAIOpen(false)}
-          onOpenSettings={() => navigate({ kind: 'settings' })}
-        />
-      </div>
+      <AIPanel
+        open={aiOpen}
+        onClose={() => setAIOpen(false)}
+        onOpenSettings={() => navigate({ kind: 'settings' })}
+      />
       <Toast />
     </div>
   )

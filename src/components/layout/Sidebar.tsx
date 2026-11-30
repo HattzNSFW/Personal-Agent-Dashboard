@@ -1,7 +1,7 @@
 import { useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import {
-  ArrowDown, ArrowUp, CalendarCheck2, CalendarClock, CheckSquare, ChevronDown, ChevronRight, Clock3, Database, Film, LayoutDashboard, MoreHorizontal, PanelLeftClose,
-  PanelLeftOpen, Plus, Search, Settings2, Sparkles, Star, Target, Trash2, TrendingUp, Wallet,
+  CalendarCheck2, CalendarClock, ChevronDown, ChevronRight, Clock3, LayoutDashboard, MoreHorizontal, PanelLeftClose,
+  PanelLeftOpen, Plus, Search, Settings2, Sparkles, Star, Trash2, ArrowUp, ArrowDown,
 } from 'lucide-react'
 import type { ID, Page } from '../../types/domain'
 import { IconButton } from '../ui/Button'
@@ -14,12 +14,6 @@ export type View =
   | { kind: 'dashboard' }
   | { kind: 'agenda' }
   | { kind: 'routines' }
-  | { kind: 'goals' }
-  | { kind: 'habits' }
-  | { kind: 'projects' }
-  | { kind: 'databases' }
-  | { kind: 'finance' }
-  | { kind: 'media' }
   | { kind: 'page'; id: ID }
   | { kind: 'settings' }
 
@@ -155,12 +149,6 @@ export function Sidebar({ view, onNavigate, onOpenCommand, onOpenAI }: SidebarPr
         <NavItem icon={<LayoutDashboard size={16} />} label="Início" collapsed={collapsed} active={view.kind === 'dashboard'} onClick={() => onNavigate({ kind: 'dashboard' })} />
         <NavItem icon={<CalendarClock size={16} />} label="Agenda" collapsed={collapsed} active={view.kind === 'agenda'} onClick={() => onNavigate({ kind: 'agenda' })} />
         <NavItem icon={<CalendarCheck2 size={16} />} label="Rotinas" collapsed={collapsed} active={view.kind === 'routines'} onClick={() => onNavigate({ kind: 'routines' })} />
-        <NavItem icon={<Target size={16} />} label="Objetivos" collapsed={collapsed} active={view.kind === 'goals'} onClick={() => onNavigate({ kind: 'goals' })} />
-        <NavItem icon={<CheckSquare size={16} />} label="Hábitos" collapsed={collapsed} active={view.kind === 'habits'} onClick={() => onNavigate({ kind: 'habits' })} />
-        <NavItem icon={<TrendingUp size={16} />} label="Projetos" collapsed={collapsed} active={view.kind === 'projects'} onClick={() => onNavigate({ kind: 'projects' })} />
-        <NavItem icon={<Database size={16} />} label="Bases" collapsed={collapsed} active={view.kind === 'databases'} onClick={() => onNavigate({ kind: 'databases' })} />
-        <NavItem icon={<Wallet size={16} />} label="Finanças" collapsed={collapsed} active={view.kind === 'finance'} onClick={() => onNavigate({ kind: 'finance' })} />
-        <NavItem icon={<Film size={16} />} label="Mídia" collapsed={collapsed} active={view.kind === 'media'} onClick={() => onNavigate({ kind: 'media' })} />
         <NavItem icon={<Sparkles size={16} />} label="Personal AI" collapsed={collapsed} onClick={onOpenAI} />
         <NavItem icon={<Settings2 size={16} />} label="Configurações" collapsed={collapsed} active={view.kind === 'settings'} onClick={() => onNavigate({ kind: 'settings' })} />
       </nav>
