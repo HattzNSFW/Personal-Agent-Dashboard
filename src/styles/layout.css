@@ -14,9 +14,10 @@
   flex-direction: column;
   gap: var(--space-2);
   min-height: 0;
-  padding: var(--space-3);
+  padding: var(--space-4) var(--space-3);
   border-right: 1px solid var(--border);
   background: var(--glass);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--accent) 12%, transparent);
   backdrop-filter: var(--blur-panel);
   overflow: hidden auto;
 }
@@ -41,9 +42,9 @@
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .sidebar__search {
@@ -51,14 +52,20 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   color: var(--text-tertiary);
   font-size: 12.5px;
   text-align: left;
+  transition: border-color var(--dur-fast), background-color var(--dur-fast);
+}
+
+.sidebar__search:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--surface-hover);
 }
 
 .sidebar__search span {
@@ -93,15 +100,15 @@ kbd {
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 13.5px;
   text-align: left;
-  transition: background-color var(--dur-fast), color var(--dur-fast);
+  transition: background-color var(--dur-fast), color var(--dur-fast), box-shadow var(--dur-fast);
 }
 
 .nav-item:hover {
@@ -112,7 +119,8 @@ kbd {
 .nav-item.is-active {
   background: var(--accent-tint);
   color: var(--text);
-  font-weight: 550;
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .nav-item.is-active svg {
@@ -351,9 +359,10 @@ kbd {
   gap: var(--space-4);
   height: var(--topbar-height);
   flex: 0 0 auto;
-  padding: 0 var(--space-5);
+  padding: 0 var(--space-6);
   border-bottom: 1px solid var(--border);
   background: var(--glass-strong);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--bg) 55%, transparent);
   backdrop-filter: var(--blur-panel);
   z-index: 10;
 }
@@ -407,13 +416,19 @@ kbd {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
+  min-height: 36px;
   padding: 0 var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-soft);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
   color: var(--text-tertiary);
   font-size: 12px;
+  transition: border-color var(--dur-fast), background-color var(--dur-fast);
+}
+
+.topbar__search:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--surface-hover);
 }
 
 .topbar__search span {
@@ -430,7 +445,7 @@ kbd {
 .content-inner {
   width: min(100%, var(--content-max));
   margin: 0 auto;
-  padding: var(--space-8) var(--space-6) var(--space-9);
+  padding: var(--space-9) var(--space-7) var(--space-9);
 }
 
 .command-backdrop {
@@ -612,5 +627,11 @@ kbd {
 
   .mobile-nav button.is-active {
     color: var(--accent);
+  }
+
+  .mobile-nav button.is-active svg {
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-tint);
   }
 }

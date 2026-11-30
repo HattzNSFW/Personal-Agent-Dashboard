@@ -12,11 +12,16 @@ body,
 }
 
 body {
-  background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.6;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 620px at 10% -10%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 68%),
+    radial-gradient(900px 540px at 100% 0%, color-mix(in srgb, var(--warning) 9%, transparent), transparent 64%),
+    radial-gradient(820px 720px at 55% 115%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   transition: background-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out);

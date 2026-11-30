@@ -372,7 +372,7 @@
 
 .ai-chart-item strong {
   overflow: hidden;
-  color: var(--text-primary);
+  color: var(--text);
   font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
