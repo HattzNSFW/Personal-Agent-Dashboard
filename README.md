@@ -26,7 +26,7 @@ A IA é **sempre externa**: não existe agente local, não há fallback e não h
 navegador (GitHub Pages)  →  POST /api/chat  →  proxy (chave no servidor)  →  modelo
 ```
 
-- A chave fica em `OPENAI_API_KEY` no servidor (Cloudflare Worker, por exemplo). Ela nunca entra no bundle, no IndexedDB, no backup nem na conversa.
+- A chave principal fica em `GROQ_API_KEY` no servidor (Cloudflare Worker). Ela nunca entra no bundle, no IndexedDB, no backup nem na conversa. A Groq oferece uma cota gratuita com limites variáveis; não é ilimitada.
 - O navegador envia só `{ messages }`; o proxy devolve `{ content }`. Nenhuma aba externa é aberta.
 - O modelo é definido no servidor (`AI_MODEL`, padrão `gpt-6-luna`). Para trocar, basta alterar a variável no Worker — o front não muda.
 - O proxy valida e limita as mensagens, define timeout e devolve erros genéricos.
@@ -36,7 +36,7 @@ O proxy já está publicado em `https://personal-os-ai.kl-santdev.workers.dev`. 
 
 ```powershell
 cd worker
-npx.cmd wrangler secret put OPENAI_API_KEY
+npx.cmd wrangler secret put GROQ_API_KEY
 ```
 
 O prompt pede a chave de forma oculta; ela fica só na Cloudflare e nunca aparece no repositório. Passo a passo completo em [`worker/README.md`](worker/README.md).
@@ -50,13 +50,25 @@ npm run build
 
 Sem `VITE_AI_PROXY_URL`, o front usa `/api/chat` na mesma origem (útil em desenvolvimento local). **Nunca** coloque a chave em `src/`, `.env` com `VITE_`, `public/` ou qualquer arquivo versionado: no GitHub Pages tudo isso é público.
 
-### Como conseguir a chave
+### Como conseguir a chave Groq
 
-1. Acesse https://platform.openai.com/settings/organization/api-keys e entre com sua conta OpenAI.
-2. Em **Billing**, cadastre um método de pagamento e defina um limite baixo para testar.
-3. Clique em **Create new secret key**, dê um nome (por exemplo, `personal-os`) e copie o valor exibido uma única vez.
-4. Guarde o valor apenas no servidor, com `npx wrangler secret put OPENAI_API_KEY`.
-5. Para revogar, apague a chave no painel da OpenAI e cadastre uma nova no Worker.
+1. Acesse https://console.groq.com/keys.
+2. Crie uma chave de API.
+3. Cadastre-a no Worker com `npx.cmd wrangler secret put GROQ_API_KEY`.
+4. A chave fica apenas na Cloudflare. Não a coloque em `src/`, em variáveis `VITE_*` ou em arquivos versionados.
+
+OpenAI é opcional e pode gerar cobrança. O Personal OS não precisa de uma chave OpenAI para usar a Groq.
+
+## Integração com Spotify
+
+O dashboard inclui o Music Center “Ouvindo agora”. A conexão usa OAuth Authorization Code com PKCE, sem client secret no navegador. O Client ID e o token de renovação ficam salvos localmente neste dispositivo; o token de acesso fica na sessão do navegador. O botão de desconexão apaga as credenciais locais.
+
+1. Crie um app em https://developer.spotify.com/dashboard.
+2. Informe o Client ID no Music Center.
+3. Copie a Redirect URI exibida no widget e cadastre-a no app Spotify.
+4. Clique em **Conectar conta** e autorize as permissões.
+
+O widget mostra faixa, artista, álbum, capa, progresso e dispositivo ativo. Os controles dependem de um dispositivo Spotify ativo e das permissões e condições de plano impostas pelo Spotify. O Personal OS não reproduz áudio diretamente; controla a reprodução no Spotify.
 
 ## GitHub Pages
 
