@@ -32,7 +32,7 @@ jobs:
           # Site de usuário (<usuario>.github.io) usa '/'; projetos usam '/<repositorio>/'.
           VITE_BASE_PATH: ${{ github.event.repository.name == format('{0}.github.io', github.repository_owner) && '/' || format('/{0}/', github.event.repository.name) }}
           # URL pública do proxy. Se vazia, o app cai em '/api/chat'.
-          VITE_AI_PROXY_URL: ${{ vars.VITE_AI_PROXY_URL || secrets.VITE_AI_PROXY_URL }}
+          VITE_AI_PROXY_URL: ${{ vars.VITE_AI_PROXY_URL || secrets.VITE_AI_PROXY_URL || 'https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat' }}
         run: npm run build
 
       - uses: actions/configure-pages@v5
