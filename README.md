@@ -28,11 +28,11 @@ navegador (GitHub Pages)  →  POST /api/chat  →  proxy (chave no servidor)  �
 
 - A chave principal fica em `GROQ_API_KEY` no servidor (Cloudflare Worker). Ela nunca entra no bundle, no IndexedDB, no backup nem na conversa. A Groq oferece uma cota gratuita com limites variáveis; não é ilimitada.
 - O navegador envia só `{ messages }`; o proxy devolve `{ content }`. Nenhuma aba externa é aberta.
-- O modelo é definido no servidor (`AI_MODEL`, padrão `gpt-6-luna`). Para trocar, basta alterar a variável no Worker — o front não muda.
+- O Worker prioriza `GROQ_API_KEY` e usa `GROQ_MODEL` (padrão `openai/gpt-oss-20b`). OpenAI é opcional e usa `OPENAI_MODEL`.
 - O proxy valida e limita as mensagens, define timeout e devolve erros genéricos.
 - O estado da conversa, a memória e o estilo de fala continuam locais e entram no backup. A chave não entra.
 
-O proxy já está publicado em `https://personal-os-ai.kl-santdev.workers.dev`. Falta apenas cadastrar a chave nele:
+O proxy está publicado em `https://personal-agent-dashboard-ai.kl-santdev.workers.dev` e utiliza a chave `GROQ_API_KEY` guardada como segredo na Cloudflare.
 
 ```powershell
 cd worker
@@ -44,7 +44,7 @@ O prompt pede a chave de forma oculta; ela fica só na Cloudflare e nunca aparec
 A URL pública do proxy vai no build do front:
 
 ```powershell
-$env:VITE_AI_PROXY_URL='https://personal-os-ai.kl-santdev.workers.dev/api/chat'
+$env:VITE_AI_PROXY_URL='https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat'
 npm run build
 ```
 
@@ -74,12 +74,7 @@ O widget mostra faixa, artista, álbum, capa, progresso e dispositivo ativo. Os 
 
 O workflow [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) publica `dist/` automaticamente a cada push em `main`. Ele calcula sozinho o `VITE_BASE_PATH`: `/` para um site de usuário (`<usuario>.github.io`) e `/<repositorio>/` para um site de projeto.
 
-Para publicar:
-
-1. Crie um repositório vazio no GitHub (sem README/licença) e faça o push da branch `main`.
-2. Em **Settings → Pages → Build and deployment**, marque **Source: GitHub Actions**.
-3. Em **Settings → Secrets and variables → Actions → Variables**, crie a variável de repositório `VITE_AI_PROXY_URL` com o valor `https://personal-os-ai.kl-santdev.workers.dev/api/chat`.
-4. O push seguinte (ou `Run workflow`) dispara o deploy.
+Para publicar neste repositório, mantenha **Settings → Pages → Build and deployment → Source: GitHub Actions**. O workflow já define o caminho do projeto e usa o proxy público da Groq como fallback; se quiser trocar o endpoint, configure `VITE_AI_PROXY_URL` nas variáveis de Actions.
 
 A URL do proxy pode ser pública; a chave, não. O `.nojekyll` em `public/` garante que o Pages sirva os arquivos do Vite sem processamento Jekyll.
 
@@ -87,7 +82,7 @@ Para build local de teste em projeto:
 
 ```powershell
 $env:VITE_BASE_PATH='/<repositorio>/'
-$env:VITE_AI_PROXY_URL='https://personal-os-ai.kl-santdev.workers.dev/api/chat'
+$env:VITE_AI_PROXY_URL='https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat'
 npm run build
 ```
 
