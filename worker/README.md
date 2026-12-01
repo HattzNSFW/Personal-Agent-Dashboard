@@ -1,45 +1,47 @@
 # Proxy da Personal AI
 
-Este Worker guarda a chave da API **no servidor** e expõe um único endpoint (`POST /api/chat`) para o front publicado no GitHub Pages. O navegador nunca recebe a chave, não abre abas externas e funciona em qualquer navegador.
+O Worker mantém a chave da IA no servidor e expõe apenas o endpoint `POST /api/chat`. O navegador nunca recebe a chave.
 
-## 1. Criar a chave (uma vez)
+## Provedor principal: Groq
 
-1. Entre em https://platform.openai.com/settings/organization/api-keys.
-2. Em **Billing**, cadastre um método de pagamento e defina um limite baixo para teste.
-3. Clique em **Create new secret key**, nomeie como `personal-os` e copie o valor. Ele aparece apenas uma vez.
+A Personal AI usa Groq por padrão quando `GROQ_API_KEY` está configurada. O plano gratuito da Groq tem limites variáveis por modelo e conta; não é ilimitado e pode sofrer alterações.
 
-A chave vai para o Worker, nunca para o repositório nem para o bundle do Pages.
-
-## 2. Publicar o Worker (Cloudflare)
-
-O Worker `personal-agent-dashboard-ai` está publicado na conta Cloudflare logada, em `https://personal-agent-dashboard-ai.kl-santdev.workers.dev`, usando o segredo `GROQ_API_KEY` já cadastrado. Para trocar a chave:
+1. Crie uma chave em https://console.groq.com/keys.
+2. No terminal, entre na pasta `worker`.
+3. Cadastre a chave como segredo, sem colocá-la em arquivos do projeto:
 
 ```powershell
-cd worker
-npx.cmd wrangler secret put GROQ_API_KEY   # cole a chave no prompt oculto
+npx.cmd wrangler secret put GROQ_API_KEY
 ```
 
-Se preferir voltar ao provedor OpenAI do estado inicial, cadastre `OPENAI_API_KEY` e ajuste `AI_MODEL` para `gpt-6-luna`.
+O segredo é solicitado de forma oculta e fica somente na Cloudflare.
 
-Para publicar de novo ou trocar o modelo:
+## Modelos
+
+Os modelos são separados por provedor:
+
+- Groq: `GROQ_MODEL` (padrão: `openai/gpt-oss-20b`)
+- OpenAI opcional: `OPENAI_MODEL` (padrão: `gpt-4.1-mini`)
+
+Se as duas chaves estiverem configuradas, o Worker prioriza Groq. OpenAI é apenas uma alternativa opcional; não é necessária para usar a Personal AI.
+
+## Publicar o Worker
+
+O nome esperado é `personal-agent-dashboard-ai`. Confira as variáveis em `wrangler.toml` e publique com:
 
 ```powershell
 npx.cmd wrangler deploy
 ```
 
-O modelo vem de `AI_MODEL` em `wrangler.toml` (`openai/gpt-oss-20b` com `GROQ_API_KEY`; `gpt-6-luna` com `OPENAI_API_KEY`). `ALLOWED_ORIGIN` já está configurado com a origem do site para impedir que outros sites usem seu proxy.
+Nunca versionar `wrangler.toml` local, chaves, tokens ou arquivos `.env`.
 
-## 3. Apontar o front para o proxy
+## Apontar o frontend
 
-No GitHub Actions, crie a variável de repositório `VITE_AI_PROXY_URL` com `https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat`. Para build local:
+No repositório GitHub, configure a variável de Actions `VITE_AI_PROXY_URL` com a URL pública terminada em `/api/chat`, por exemplo:
 
-```powershell
-$env:VITE_BASE_PATH='/<repositorio>/'
-$env:VITE_AI_PROXY_URL='https://personal-agent-dashboard-ai.kl-santdev.workers.dev/api/chat'
-npm run build
+```text
+https://SEU-WORKER.workers.dev/api/chat
 ```
-
-Sem essa variável, o front usa `/api/chat` (útil em desenvolvimento local com um proxy na mesma origem).
 
 ## Contrato
 
@@ -55,4 +57,4 @@ Response:
 { "content": "resposta em texto" }
 ```
 
-O Worker limita tamanho, quantidade de mensagens e tempo de resposta, e devolve apenas mensagens de erro genéricas. Para revogar a chave, apague-a no provedor (Groq ou OpenAI) e rode `npx.cmd wrangler secret put GROQ_API_KEY` (ou `OPENAI_API_KEY`) com a nova.
+O Worker limita o tamanho e a quantidade de mensagens, define timeout e devolve erros genéricos. Para trocar a chave, cadastre uma nova com `wrangler secret put GROQ_API_KEY` e revogue a antiga no painel da Groq.
