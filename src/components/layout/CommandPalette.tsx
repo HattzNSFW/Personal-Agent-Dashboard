@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarCheck2, CalendarClock, CornerDownLeft, FileText, Home, MoonStar, Plus, Search, Settings2 } from 'lucide-react'
+import { CalendarCheck2, CalendarClock, CheckSquare, CornerDownLeft, Database, FileText, Film, Home, MoonStar, Plus, Search, Settings2, Target, TrendingUp, Wallet } from 'lucide-react'
 import type { Page } from '../../types/domain'
 import { useWorkspace } from '../../state/context'
 import type { View } from './Sidebar'
@@ -40,6 +40,12 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       { kind: 'command', id: 'home', label: 'Ir para o início', hint: 'Navegação', icon: <Home size={16} />, run: () => onNavigate({ kind: 'dashboard' }) },
       { kind: 'command', id: 'agenda', label: 'Abrir agenda', hint: 'Navegação', icon: <CalendarClock size={16} />, run: () => onNavigate({ kind: 'agenda' }) },
       { kind: 'command', id: 'routines', label: 'Abrir rotinas', hint: 'Navegação', icon: <CalendarCheck2 size={16} />, run: () => onNavigate({ kind: 'routines' }) },
+      { kind: 'command', id: 'goals', label: 'Abrir objetivos', hint: 'Navegação', icon: <Target size={16} />, run: () => onNavigate({ kind: 'goals' }) },
+      { kind: 'command', id: 'habits', label: 'Abrir hábitos', hint: 'Navegação', icon: <CheckSquare size={16} />, run: () => onNavigate({ kind: 'habits' }) },
+      { kind: 'command', id: 'projects', label: 'Abrir projetos', hint: 'Navegação', icon: <TrendingUp size={16} />, run: () => onNavigate({ kind: 'projects' }) },
+      { kind: 'command', id: 'databases', label: 'Abrir bases de dados', hint: 'Navegação', icon: <Database size={16} />, run: () => onNavigate({ kind: 'databases' }) },
+      { kind: 'command', id: 'finance', label: 'Abrir finanças', hint: 'Navegação', icon: <Wallet size={16} />, run: () => onNavigate({ kind: 'finance' }) },
+      { kind: 'command', id: 'media', label: 'Abrir mídia', hint: 'Navegação', icon: <Film size={16} />, run: () => onNavigate({ kind: 'media' }) },
       { kind: 'command', id: 'settings', label: 'Abrir configurações', hint: 'Navegação', icon: <Settings2 size={16} />, run: () => onNavigate({ kind: 'settings' }) },
       { kind: 'command', id: 'theme', label: 'Alternar tema', hint: 'Aparência', icon: <MoonStar size={16} />, run: () => actions.notify(`Tema atual: ${state.preferences.theme}. Escolha outro em Configurações.`) },
     ]
