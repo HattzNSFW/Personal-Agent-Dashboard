@@ -15,6 +15,7 @@ import { comparePriority, PRIORITY_LABELS, priorityOf } from '../../lib/priority
 import { dueTasks, formatRecurrence, isTaskDone, routineSummary, todayKey } from '../../lib/routines'
 import { formatRelative, formatToday, greetingForHour } from '../../lib/date'
 import type { View } from '../../components/layout/Sidebar'
+import { SpotifyWidget } from './SpotifyWidget'
 
 interface DashboardProps {
   onNavigate: (view: View) => void
@@ -106,6 +107,8 @@ export function Dashboard({ onNavigate, onOpenAI }: DashboardProps) {
           Nova página
         </Button>
       </header>
+
+      <SpotifyWidget />
 
       <div className="widget-grid">
         <section className="widget widget--wide">

@@ -9,6 +9,8 @@ interface Env {
   OPENAI_API_KEY?: string
   GROQ_API_KEY?: string
   AI_MODEL?: string
+  OPENAI_MODEL?: string
+  GROQ_MODEL?: string
   ALLOWED_ORIGIN?: string
 }
 
@@ -19,7 +21,7 @@ interface ChatMessage {
   content: string
 }
 
-const DEFAULT_MODEL = 'gpt-6-luna'
+const DEFAULT_OPENAI_MODEL = 'gpt-4.1-mini'
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
 const OPENAI_UPSTREAM_URL = 'https://api.openai.com/v1/chat/completions'
 const GROQ_UPSTREAM_URL = 'https://api.groq.com/openai/v1/chat/completions'
@@ -111,13 +113,17 @@ export default {
 
     const openaiKey = (env.OPENAI_API_KEY ?? '').trim()
     const groqKey = (env.GROQ_API_KEY ?? '').trim()
-    const apiKey = openaiKey || groqKey
+    const useGroq = Boolean(groqKey)
+    const apiKey = useGroq ? groqKey : openaiKey
     if (!apiKey) {
       return json({ error: 'A Personal AI ainda não está configurada neste serviço.' }, 503, headers)
     }
-    const fallbackModel = openaiKey ? DEFAULT_MODEL : DEFAULT_GROQ_MODEL
-    const model = (env.AI_MODEL ?? fallbackModel).trim() || fallbackModel
-    const upstreamUrl = openaiKey ? OPENAI_UPSTREAM_URL : GROQ_UPSTREAM_URL
+    const fallbackModel = useGroq ? DEFAULT_GROQ_MODEL : DEFAULT_OPENAI_MODEL
+    const configuredModel = useGroq
+      ? (env.GROQ_MODEL ?? env.AI_MODEL)
+      : (env.OPENAI_MODEL ?? env.AI_MODEL)
+    const model = (configuredModel ?? fallbackModel).trim() || fallbackModel
+    const upstreamUrl = useGroq ? GROQ_UPSTREAM_URL : OPENAI_UPSTREAM_URL
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
@@ -132,7 +138,7 @@ export default {
           model,
           messages,
           temperature: 0.7,
-          max_tokens: 700,
+          max_tokens: 1400,
         }),
         signal: controller.signal,
       })
